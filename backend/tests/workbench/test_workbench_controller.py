@@ -16,11 +16,12 @@
 
 import os
 import tempfile
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import status
 
 from main import app
+from src.projects.project_repository import StoryboardRepository
 from src.workbench.dto.workbench_dto import TimelineResponse
 from src.galleries.dto.gallery_response_dto import MediaItemResponse
 from src.common.base_dto import (
@@ -48,16 +49,35 @@ from fastapi.security import HTTPAuthorizationCredentials
 from src.workbench.workbench_controller import security
 
 
+@pytest.fixture(name="mock_storyboard_repo")
+def fixture_mock_storyboard_repo():
+    """Provides a mocked StoryboardRepository returning a storyboard owned by user 1."""
+    repo = AsyncMock(spec=StoryboardRepository)
+    sb = MagicMock()
+    sb.id = 1
+    sb.user_id = 1
+    sb.workspace_id = 1
+    repo.get_by_id.return_value = sb
+    return repo
+
+
 @pytest.fixture(name="override_workbench_service", autouse=True)
-def fixture_override_workbench_service(mock_workbench_service):
-    """Overrides the WorkbenchService and security dependency in the app."""
+def fixture_override_workbench_service(
+    mock_workbench_service, mock_storyboard_repo
+):
+    """Overrides the WorkbenchService, StoryboardRepository, and security dependencies."""
     app.dependency_overrides[WorkbenchService] = lambda: mock_workbench_service
+    app.dependency_overrides[StoryboardRepository] = (
+        lambda: mock_storyboard_repo
+    )
     app.dependency_overrides[security] = lambda: HTTPAuthorizationCredentials(
         scheme="Bearer", credentials="mock"
     )
     yield
     if WorkbenchService in app.dependency_overrides:
         del app.dependency_overrides[WorkbenchService]
+    if StoryboardRepository in app.dependency_overrides:
+        del app.dependency_overrides[StoryboardRepository]
     if security in app.dependency_overrides:
         del app.dependency_overrides[security]
 

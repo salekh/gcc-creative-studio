@@ -299,7 +299,9 @@ class SourceAssetService:
             local_path = None
             if is_video:
                 # --- Video Upload Logic ---
-                safe_filename = os.path.basename(filename) if filename else "asset"
+                safe_filename = (
+                    os.path.basename(filename) if filename else "asset"
+                )
                 if not safe_filename or safe_filename in (".", ".."):
                     safe_filename = "asset"
                 os.makedirs(temp_dir, exist_ok=True)
@@ -885,7 +887,9 @@ class SourceAssetService:
             local_path = None
             if is_video:
                 # --- Video Upload Logic ---
-                safe_filename = os.path.basename(filename) if filename else "asset"
+                safe_filename = (
+                    os.path.basename(filename) if filename else "asset"
+                )
                 if not safe_filename or safe_filename in (".", ".."):
                     safe_filename = "asset"
                 os.makedirs(temp_dir, exist_ok=True)

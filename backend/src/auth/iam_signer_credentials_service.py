@@ -115,8 +115,20 @@ class IamSignerCredentials(credentials.Signing):
 
         try:
             # 2. Parse the GCS URI and create a blob object.
+            if ".." in gcs_uri or "\\" in gcs_uri:
+                logger.error("Blocked invalid GCS URI path: %s", gcs_uri)
+                return ""
             storage_client = storage.Client()
-            bucket_name, blob_name = gcs_uri.replace("gs://", "").split("/", 1)
+            bucket_name, blob_name = gcs_uri.replace("gs://", "", 1).split(
+                "/", 1
+            )
+            allowed_bucket = getenv("GENMEDIA_BUCKET", "")
+            if allowed_bucket and bucket_name != allowed_bucket:
+                logger.error(
+                    "Blocked cross-bucket presigned URL request for '%s'",
+                    bucket_name,
+                )
+                return ""
             bucket = storage_client.bucket(bucket_name)
             blob = bucket.blob(blob_name)
 
@@ -145,7 +157,7 @@ class IamSignerCredentials(credentials.Signing):
         destination_blob_name: str,
         content_type: str,
         bucket_name: str,
-        expiration_hours: int = 72,
+        expiration_hours: int = 1,
     ) -> tuple[str | None, str | None]:
         """Generates a v4 signed URL for a client-side **UPLOAD (PUT)**.
 

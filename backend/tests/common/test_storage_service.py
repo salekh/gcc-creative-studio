@@ -65,7 +65,7 @@ def test_download_bytes_from_gcs_success(gcs_service):
     mock_bucket.blob.return_value = mock_blob
     gcs_service.client.bucket.return_value = mock_bucket
 
-    res = gcs_service.download_bytes_from_gcs("gs://another-bucket/file.txt")
+    res = gcs_service.download_bytes_from_gcs("gs://test-bucket/file.txt")
 
     assert res == b"somebytes"
     mock_bucket.blob.assert_called_once_with("file.txt")

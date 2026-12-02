@@ -128,10 +128,13 @@ class TestGetCurrentUser:
     async def test_get_current_user_ya29_audience_valid(
         self, mock_requests_get, mock_user_service, mock_request, monkeypatch
     ):
-        monkeypatch.setattr(config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id")
+        monkeypatch.setattr(
+            config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id"
+        )
         monkeypatch.setattr(config_service, "ALLOWED_ORGS_STR", "")
 
         from unittest.mock import MagicMock
+
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.json.return_value = {
@@ -155,10 +158,13 @@ class TestGetCurrentUser:
     async def test_get_current_user_ya29_audience_mismatch(
         self, mock_requests_get, mock_user_service, mock_request, monkeypatch
     ):
-        monkeypatch.setattr(config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id")
+        monkeypatch.setattr(
+            config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id"
+        )
         monkeypatch.setattr(config_service, "ALLOWED_ORGS_STR", "")
 
         from unittest.mock import MagicMock
+
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.json.return_value = {

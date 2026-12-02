@@ -18,12 +18,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Query
 
-from src.auth.auth_guard import get_current_user
+from src.auth.auth_guard import RoleChecker, get_current_user
 from src.folders.repository.folder_repository import FolderRepository
 from src.galleries.repository.unified_gallery_repository import (
     UnifiedGalleryRepository,
 )
-from src.users.user_model import UserModel
+from src.users.user_model import UserModel, UserRoleEnum
 from src.workflows.dto.workflow_run_dto import (
     KEY_MAX_LENGTH,
     OPTIONAL_KEY_PATTERN,
@@ -67,6 +67,9 @@ async def generate_text(
     request: GenerateTextRequest,
     authorization: Annotated[str | None, Header()] = None,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_repository: WorkflowRunRepository = Depends(),
     service: WorkflowsExecutorService = Depends(),
 ):
@@ -81,6 +84,9 @@ async def execute_image(
     request: ImageStepRequest,
     authorization: Annotated[str | None, Header()] = None,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_repository: WorkflowRunRepository = Depends(),
     service: WorkflowsExecutorService = Depends(),
 ):
@@ -95,6 +101,9 @@ async def generate_video(
     request: GenerateVideoRequest,
     authorization: Annotated[str | None, Header()] = None,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_repository: WorkflowRunRepository = Depends(),
     service: WorkflowsExecutorService = Depends(),
 ):
@@ -109,6 +118,9 @@ async def generate_audio(
     request: GenerateAudioRequest,
     authorization: Annotated[str | None, Header()] = None,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_repository: WorkflowRunRepository = Depends(),
     service: WorkflowsExecutorService = Depends(),
 ):

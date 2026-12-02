@@ -150,6 +150,16 @@ resource "google_cloud_run_v2_service_iam_member" "agent_engine_invoker" {
   member   = "serviceAccount:${google_service_account.agent_sa.email}"
 }
 
+# Grant Cloud Run Invoker role to the backend runtime SA so Cloud Workflows
+# executing under run_sa can call /api/workflows-executor/* without HTTP 403.
+resource "google_cloud_run_v2_service_iam_member" "run_sa_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.backend.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.run_sa.email}"
+}
+
 # Grant Vertex AI user role to the dedicated AI Agent Service Account for reasoning engine model access
 resource "google_project_iam_member" "agent_sa_aiplatform_user" {
   project = var.project_id

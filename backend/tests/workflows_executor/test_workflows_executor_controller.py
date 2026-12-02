@@ -46,7 +46,7 @@ PREFIX = "/api/workflows-executor"
 USER = UserModel(
     id=1,
     email="user@example.com",
-    roles=[UserRoleEnum.USER],
+    roles=[UserRoleEnum.USER, UserRoleEnum.WORKFLOWS],
     name="Regular User",
 )
 CONTEXT = {"run_id": "run-1", "step_id": "image_1", "execution_id": "exec-1"}

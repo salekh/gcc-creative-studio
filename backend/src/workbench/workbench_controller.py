@@ -23,7 +23,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from src.auth.auth_guard import get_current_user
 from src.common.request_context import is_agent_request
-from src.users.user_model import UserModel
+from src.projects.project_repository import StoryboardRepository
+from src.users.user_model import UserModel, UserRoleEnum
 from src.workbench.dto.workbench_dto import (
     TimelineRequest,
     TimelineCreate,
@@ -43,6 +44,39 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer()
 
 
+async def _authorize_storyboard(
+    storyboard_id: int | None,
+    current_user: UserModel,
+    storyboard_repo: StoryboardRepository,
+) -> None:
+    if storyboard_id is None:
+        return
+    storyboard = await storyboard_repo.get_by_id(int(storyboard_id))
+    if not storyboard:
+        raise HTTPException(status_code=404, detail="Storyboard not found")
+    is_admin = UserRoleEnum.ADMIN in current_user.roles
+    if not is_admin and storyboard.user_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Not authorized to access this storyboard timeline",
+        )
+
+
+async def _authorize_timeline(
+    timeline_id: int,
+    current_user: UserModel,
+    service: WorkbenchService,
+    storyboard_repo: StoryboardRepository,
+) -> TimelineResponse:
+    timeline = await service.get_timeline(timeline_id)
+    if not timeline:
+        raise HTTPException(status_code=404, detail="Timeline not found")
+    sb_id = getattr(timeline, "storyboard_id", None)
+    if sb_id is not None:
+        await _authorize_storyboard(int(sb_id), current_user, storyboard_repo)
+    return timeline
+
+
 @router.post(
     "/timelines/{timeline_id}/render",
     response_model=MediaItemResponse,
@@ -52,8 +86,12 @@ async def render_timeline_by_id(
     request: Request,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
+    await _authorize_timeline(
+        timeline_id, current_user, service, storyboard_repo
+    )
     executor = request.app.state.executor
     result = await service.render_timeline_by_id(
         timeline_id, current_user, executor
@@ -69,10 +107,14 @@ async def render_timeline(
     request: Request,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     if not req.timeline_id:
         raise HTTPException(status_code=400, detail="timeline_id is required")
+    await _authorize_timeline(
+        req.timeline_id, current_user, service, storyboard_repo
+    )
     executor = request.app.state.executor
     result = await service.render_timeline_by_id(
         req.timeline_id, current_user, executor
@@ -91,8 +133,11 @@ async def create_timeline(
     timeline_create: TimelineCreate,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
+    sb_id = getattr(timeline_create, "storyboard_id", None)
+    await _authorize_storyboard(sb_id, current_user, storyboard_repo)
     # The agent re-creates the timeline on every stitch; replace the
     # storyboard's existing cut in place so the Workbench follows the live one.
     return await service.create_timeline(
@@ -105,12 +150,12 @@ async def get_timeline(
     timeline_id: int,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    timeline = await service.get_timeline(timeline_id)
-    if not timeline:
-        raise HTTPException(status_code=404, detail="Timeline not found")
-    return timeline
+    return await _authorize_timeline(
+        timeline_id, current_user, service, storyboard_repo
+    )
 
 
 @router.get("/timelines", response_model=list[TimelineResponse])
@@ -118,7 +163,9 @@ async def list_timelines(
     storyboard_id: int,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
 ):
+    await _authorize_storyboard(storyboard_id, current_user, storyboard_repo)
     return await service.list_timelines(storyboard_id)
 
 
@@ -128,8 +175,12 @@ async def update_timeline(
     timeline_update: TimelineUpdate,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
+    await _authorize_timeline(
+        timeline_id, current_user, service, storyboard_repo
+    )
     timeline = await service.update_timeline(timeline_id, timeline_update)
     if not timeline:
         raise HTTPException(status_code=404, detail="Timeline not found")
@@ -143,7 +194,11 @@ async def delete_timeline(
     timeline_id: int,
     current_user: UserModel = Depends(get_current_user),
     service: WorkbenchService = Depends(),
+    storyboard_repo: StoryboardRepository = Depends(),
 ):
+    await _authorize_timeline(
+        timeline_id, current_user, service, storyboard_repo
+    )
     success = await service.delete_timeline(timeline_id)
     if not success:
         raise HTTPException(status_code=404, detail="Timeline not found")

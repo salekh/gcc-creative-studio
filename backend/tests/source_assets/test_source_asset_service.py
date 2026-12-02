@@ -864,7 +864,12 @@ async def test_create_asset_response_youtube(service):
 @patch("src.source_assets.source_asset_service.generate_thumbnail")
 @patch("src.source_assets.source_asset_service.get_video_dimensions")
 async def test_upload_asset_video_path_traversal_sanitization(
-    mock_get_dimensions, mock_generate_thumbnail, service, mock_dependencies, sample_user, tmp_path
+    mock_get_dimensions,
+    mock_generate_thumbnail,
+    service,
+    mock_dependencies,
+    sample_user,
+    tmp_path,
 ):
     mock_get_dimensions.return_value = (1920, 1080)
     mock_generate_thumbnail.return_value = "/tmp/thumb.png"
@@ -902,7 +907,9 @@ async def test_upload_asset_video_path_traversal_sanitization(
     assert not traversal_target.exists()
 
     # Check upload_file_to_gcs destination_blob_name contains sanitized filename
-    call_args = mock_dependencies["gcs_service"].upload_file_to_gcs.call_args_list
+    call_args = mock_dependencies[
+        "gcs_service"
+    ].upload_file_to_gcs.call_args_list
     assert len(call_args) >= 1
     dest_blob = call_args[0].kwargs.get("destination_blob_name")
     assert "traversal_pwned.txt" in dest_blob

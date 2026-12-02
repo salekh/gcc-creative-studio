@@ -1183,7 +1183,7 @@ update_secrets() {
                 # --skip-builds), and all media fails with "user_auth_token is required".
                 # Generate it once, then keep it.
                 local EXISTING_TOKEN_KEY=$(gcloud secrets versions access latest --secret="$SECRET_NAME" --project="$GCP_PROJECT_ID" 2>/dev/null || echo "")
-                if [ -n "$EXISTING_TOKEN_KEY" ]; then
+                if [ -n "$EXISTING_TOKEN_KEY" ] && [ "$EXISTING_TOKEN_KEY" != "placeholder_value_waiting_for_bootstrap_sh" ]; then
                     info "  Existing token key found. Keeping it so the backend and agent stay in sync."
                     continue
                 fi

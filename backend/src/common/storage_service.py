@@ -86,12 +86,29 @@ class GcsService:
             The blob content as bytes, or None on failure.
 
         """
-        if not gcs_uri.startswith("gs://"):
+        if (
+            not gcs_uri.startswith("gs://")
+            or ".." in gcs_uri
+            or "\\" in gcs_uri
+        ):
             logger.error("Invalid GCS URI provided: %s", gcs_uri)
             return None
 
         try:
-            bucket_name, blob_name = gcs_uri.replace("gs://", "").split("/", 1)
+            bucket_name, blob_name = gcs_uri.replace("gs://", "", 1).split(
+                "/", 1
+            )
+            if (
+                isinstance(self.bucket_name, str)
+                and self.bucket_name
+                and bucket_name != self.bucket_name
+            ):
+                logger.error(
+                    "Blocked cross-bucket GCS read for '%s' (configured bucket: '%s')",
+                    bucket_name,
+                    self.bucket_name,
+                )
+                return None
             bucket = self.client.bucket(bucket_name)
             blob = bucket.blob(blob_name)
             return blob.download_as_bytes()
@@ -109,12 +126,26 @@ class GcsService:
             gcs_uri: The full GCS URI (e.g., "gs://bucket-name/path/to/blob").
 
         """
-        if not gcs_uri.startswith("gs://"):
+        if (
+            not gcs_uri.startswith("gs://")
+            or ".." in gcs_uri
+            or "\\" in gcs_uri
+        ):
             logger.error("Invalid GCS URI provided: %s", gcs_uri)
             return
 
         try:
-            bucket_name, blob_name = gcs_uri.replace("gs://", "").split("/", 1)
+            bucket_name, blob_name = gcs_uri.replace("gs://", "", 1).split(
+                "/", 1
+            )
+            if (
+                isinstance(self.bucket_name, str)
+                and self.bucket_name
+                and bucket_name != self.bucket_name
+            ):
+                raise ValueError(
+                    "Access to external GCS buckets is not permitted."
+                )
             bucket = self.client.bucket(bucket_name)
             blob = bucket.blob(blob_name)
 

@@ -88,6 +88,7 @@ async def get_current_user(
     """Dependency that handles the entire authentication and user
     provisioning flow. Supports standard token or internal agent key auth.
     """
+    email: str | None = None
     try:
         is_agent_request.set(False)
         user_auth_header = request.headers.get("X-User-Authorization")
@@ -115,13 +116,14 @@ async def get_current_user(
             try:
                 response = await asyncio.to_thread(
                     requests.get,
-                    f"https://oauth2.googleapis.com/tokeninfo?access_token={token}",
+                    "https://oauth2.googleapis.com/tokeninfo",
+                    headers={"Authorization": f"Bearer {token}"},
                     timeout=10,
                 )
                 if response.status_code != 200:
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail=f"Invalid Google access token: {response.text}",
+                        detail="Invalid Google access token.",
                     )
                 decoded_token = response.json()
             except requests.RequestException as req_err:
@@ -140,6 +142,14 @@ async def get_current_user(
                 )
 
             google_token_audience = config_service.GOOGLE_TOKEN_AUDIENCE
+            if (
+                not google_token_audience
+                and config_service.ENVIRONMENT != "local"
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid Google access token.",
+                )
             if google_token_audience:
                 token_aud = decoded_token.get("aud")
                 token_azp = decoded_token.get("azp")
@@ -200,6 +210,16 @@ async def get_current_user(
             )
 
         email = decoded_token.get("email")
+        email_verified = decoded_token.get("email_verified")
+        if email_verified is not None and email_verified not in (
+            True,
+            "true",
+            "True",
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Email address is not verified.",
+            )
         name = decoded_token.get("name")
         picture = decoded_token.get("picture", "")
         token_info_hd = decoded_token.get("hd")
@@ -285,6 +305,12 @@ async def get_current_user(
     except HTTPException as e:
         logger.error("[get_current_user - Exception]: %s", e)
         raise e
+    except ValueError as e:
+        logger.warning("[get_current_user - ValueError]: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication token.",
+        ) from e
     except Exception as e:
         logger.error("[get_current_user - Exception]: %s", e)
         raise HTTPException(
@@ -293,7 +319,7 @@ async def get_current_user(
                 "status_code",
                 status.HTTP_500_INTERNAL_SERVER_ERROR,
             ),
-            detail=f"An unexpected error occurred during authentication: {e}",
+            detail="An unexpected error occurred during authentication.",
         ) from e
 
 
