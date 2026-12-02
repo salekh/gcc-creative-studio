@@ -63,10 +63,16 @@ async def generate_upload_url(
     brand guideline PDF directly to Google Cloud Storage.
     """
     # If a workspace ID is provided, ensure the user has access to it.
+    # Global uploads (workspace_id=None) are restricted to system admins.
     if request_dto.workspace_id:
         await workspace_auth.authorize(
             workspace_id=request_dto.workspace_id,
             user=current_user,
+        )
+    elif UserRoleEnum.ADMIN not in current_user.roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a system admin can upload global brand guidelines.",
         )
 
     if not request_dto.content_type == "application/pdf":

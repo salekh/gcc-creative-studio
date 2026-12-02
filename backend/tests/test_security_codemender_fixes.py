@@ -335,3 +335,119 @@ def test_workflows_executor_safety_settings_not_off():
     assert "HarmBlockThreshold.OFF" not in src
     assert "BLOCK_MEDIUM_AND_ABOVE" in src
     assert types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE is not None
+
+
+@pytest.mark.anyio
+async def test_brand_guideline_generate_upload_url_blocks_non_admin_global():
+    """#59/#60: global upload URL (workspace_id=None) requires ADMIN role."""
+    from src.brand_guidelines.brand_guideline_controller import (
+        generate_upload_url,
+    )
+
+    dto = GenerateUploadUrlDto(
+        filename="guide.pdf",
+        content_type="application/pdf",
+        size=1024,
+        workspace_id=0,
+    )
+    with pytest.raises(HTTPException) as exc:
+        await generate_upload_url(
+            request_dto=dto,
+            current_user=_user(1, roles=[UserRoleEnum.USER]),
+            service=AsyncMock(),
+            workspace_auth=AsyncMock(),
+        )
+    assert exc.value.status_code == 403
+
+
+def test_source_asset_windows_backslash_filename_sanitized():
+    """#59/#60: Windows-style backslash traversal strips directory prefix."""
+    import os
+
+    raw = r"..\..\evil\payload.mp4"
+    assert os.path.basename(raw.replace("\\", "/")) == "payload.mp4"
+
+
+def test_cors_and_email_service_multi_origin_frontend_url(monkeypatch):
+    """#59/#60: comma-separated FRONTEND_URL registers all origins & EmailService uses first."""
+    from fastapi import FastAPI
+    from main import configure_cors
+    from src.common.email_service import EmailService
+
+    multi = "https://creative-studio.gdemos.cloud, https://se-genai-testing-hub-cstudio.web.app"
+    monkeypatch.setattr(config_service, "ENVIRONMENT", "production")
+    monkeypatch.setattr(config_service, "FRONTEND_URL", multi)
+    monkeypatch.setenv("FRONTEND_URL", multi)
+
+    test_app = FastAPI()
+    configure_cors(test_app)
+    cors_mw = [m for m in test_app.user_middleware if "CORS" in str(m.cls)][0]
+    assert cors_mw.kwargs["allow_origins"] == [
+        "https://creative-studio.gdemos.cloud",
+        "https://se-genai-testing-hub-cstudio.web.app",
+    ]
+    assert EmailService().frontend_url == "https://creative-studio.gdemos.cloud"
+
+
+@pytest.mark.anyio
+async def test_workbench_get_timeline_passes_resolved_workspace_id():
+    """#59/#60: get_timeline resolves workspace_id and blocks cross-workspace clip URL signing."""
+    from src.workbench.dto.workbench_dto import (
+        AssetRef,
+        TimelineResponse,
+        VideoClip,
+    )
+
+    svc = object.__new__(WorkbenchService)
+    timeline = TimelineResponse(
+        timeline_id="1",
+        workspace_id=10,
+        title="Cut 1",
+        storyboard_id=10,
+        video_clips=[
+            VideoClip(
+                id="c1",
+                asset_ref=AssetRef(type="media_item", id="77"),
+                start_time=0.0,
+                duration=2.0,
+            )
+        ],
+        audio_clips=[],
+    )
+    svc.timeline_repo = AsyncMock()
+    svc.timeline_repo.get_by_id_with_details.return_value = timeline
+    svc._resolve_timeline_workspace_id = AsyncMock(return_value=10)
+    svc.media_repo = AsyncMock()
+    svc.media_repo.get_by_id.return_value = MagicMock(
+        workspace_id=999, deleted_at=None, gcs_uris=["gs://b/secret.mp4"]
+    )
+    svc.source_asset_repo = AsyncMock()
+    svc.iam_signer_credentials = MagicMock()
+
+    res = await svc.get_timeline(1)
+    assert res is not None
+    assert res.video_clips[0].presigned_url is None
+    svc.iam_signer_credentials.generate_presigned_url.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_agent_service_chat_rejects_foreign_user_session_without_workspace():
+    """#59/#60: chat fails closed when session lacks workspace_id and belongs to another user."""
+    from src.agents.agent_dtos import ChatRequestDto
+
+    svc = object.__new__(AgentService)
+    svc.workspace_auth = AsyncMock()
+    svc._get_agent_config = MagicMock(
+        return_value={"resource_name": "projects/p/re/1"}
+    )
+    svc._sessions_get = AsyncMock(
+        return_value={"id": "s-other", "user_id": "999", "session_state": {}}
+    )
+    payload = ChatRequestDto(
+        sessionId="s-other",
+        workspaceId=1,
+        newMessage={"role": "user", "parts": [{"text": "hi"}]},
+    )
+    with pytest.raises(HTTPException) as exc:
+        await svc.chat(_user(1), "1", payload, MagicMock())
+    assert exc.value.status_code == 403

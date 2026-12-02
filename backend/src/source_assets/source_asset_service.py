@@ -300,7 +300,9 @@ class SourceAssetService:
             if is_video:
                 # --- Video Upload Logic ---
                 safe_filename = (
-                    os.path.basename(filename) if filename else "asset"
+                    os.path.basename(filename.replace("\\", "/"))
+                    if filename
+                    else "asset"
                 )
                 if not safe_filename or safe_filename in (".", ".."):
                     safe_filename = "asset"
@@ -888,7 +890,9 @@ class SourceAssetService:
             if is_video:
                 # --- Video Upload Logic ---
                 safe_filename = (
-                    os.path.basename(filename) if filename else "asset"
+                    os.path.basename(filename.replace("\\", "/"))
+                    if filename
+                    else "asset"
                 )
                 if not safe_filename or safe_filename in (".", ".."):
                     safe_filename = "asset"

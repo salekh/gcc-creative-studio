@@ -35,7 +35,9 @@ class EmailService:
     _SCOPES = ["https://www.googleapis.com/auth/gmail.send"]
 
     def __init__(self):
-        self.frontend_url = config_service.FRONTEND_URL
+        raw_url = config_service.FRONTEND_URL or ""
+        origins = [o.strip() for o in raw_url.split(",") if o.strip()]
+        self.frontend_url = origins[0] if origins else raw_url
         self.sender_email = config_service.SENDER_EMAIL
 
         if not self.sender_email:

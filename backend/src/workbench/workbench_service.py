@@ -148,8 +148,15 @@ def _process_timeline_in_background(
                             )
                             return
 
-                        # Enrich timeline to get presigned URLs
-                        await service._enrich_timeline(timeline)
+                        # Enrich timeline to get presigned URLs scoped to its workspace
+                        tl_workspace_id = (
+                            await service._resolve_timeline_workspace_id(
+                                timeline
+                            )
+                        )
+                        await service._enrich_timeline(
+                            timeline, workspace_id=tl_workspace_id
+                        )
 
                         output_path, temp_dir = await service._stitch_timeline(
                             timeline
@@ -231,6 +238,44 @@ class WorkbenchService:
         self.iam_signer_credentials = iam_signer_credentials
         self.ffmpeg_service = ffmpeg_service
         self.storage_client = storage.Client()
+
+    async def _resolve_timeline_workspace_id(
+        self, timeline: TimelineResponse, storyboard_id: int | None = None
+    ) -> int | None:
+        """Resolves workspace_id for a timeline from its attribute or storyboard.
+
+        Standalone timelines with neither workspace_id nor storyboard_id return
+        None (soft-delete filtering still applies in _enrich_timeline).
+        """
+        direct_ws = getattr(timeline, "workspace_id", None)
+        if isinstance(direct_ws, int):
+            return direct_ws
+
+        sb_id = storyboard_id
+        if sb_id is None:
+            sb_id = getattr(timeline, "storyboard_id", None)
+        if sb_id is None:
+            return None
+
+        db = getattr(self.timeline_repo, "db", None)
+        if db is None:
+            return None
+        try:
+            from sqlalchemy.ext.asyncio import AsyncSession
+            from src.projects.project_repository import StoryboardRepository
+
+            if not isinstance(db, AsyncSession):
+                return None
+            sb = await StoryboardRepository(db).get_by_id(int(sb_id))
+            sb_ws = getattr(sb, "workspace_id", None) if sb else None
+            return sb_ws if isinstance(sb_ws, int) else None
+        except Exception as e:
+            logger.warning(
+                "Failed to resolve workspace_id for storyboard %s: %s",
+                sb_id,
+                e,
+            )
+            return None
 
     async def _enrich_timeline(
         self, timeline: TimelineResponse, workspace_id: int | None = None
@@ -387,16 +432,36 @@ class WorkbenchService:
                         target_id,
                         storyboard_id,
                     )
-                    await self._enrich_timeline(updated)
+                    await self._enrich_timeline(
+                        updated,
+                        workspace_id=await self._resolve_timeline_workspace_id(
+                            updated, storyboard_id=int(storyboard_id)
+                        ),
+                    )
                     return updated
         timeline = await self.timeline_repo.create_timeline(timeline_create)
-        await self._enrich_timeline(timeline)
+        sb_id_int = (
+            int(storyboard_id)
+            if storyboard_id is not None and str(storyboard_id).isdigit()
+            else None
+        )
+        await self._enrich_timeline(
+            timeline,
+            workspace_id=await self._resolve_timeline_workspace_id(
+                timeline, storyboard_id=sb_id_int
+            ),
+        )
         return timeline
 
     async def get_timeline(self, timeline_id: int) -> TimelineResponse | None:
         timeline = await self.timeline_repo.get_by_id_with_details(timeline_id)
         if timeline:
-            await self._enrich_timeline(timeline)
+            await self._enrich_timeline(
+                timeline,
+                workspace_id=await self._resolve_timeline_workspace_id(
+                    timeline
+                ),
+            )
         return timeline
 
     async def list_timelines(
@@ -404,7 +469,12 @@ class WorkbenchService:
     ) -> list[TimelineResponse]:
         timelines = await self.timeline_repo.find_by_storyboard(storyboard_id)
         for t in timelines:
-            await self._enrich_timeline(t)
+            await self._enrich_timeline(
+                t,
+                workspace_id=await self._resolve_timeline_workspace_id(
+                    t, storyboard_id=storyboard_id
+                ),
+            )
         return timelines
 
     async def update_timeline(
@@ -414,7 +484,12 @@ class WorkbenchService:
             timeline_id, timeline_update
         )
         if timeline:
-            await self._enrich_timeline(timeline)
+            await self._enrich_timeline(
+                timeline,
+                workspace_id=await self._resolve_timeline_workspace_id(
+                    timeline
+                ),
+            )
         return timeline
 
     async def delete_timeline(self, timeline_id: int) -> bool:

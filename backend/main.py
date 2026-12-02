@@ -77,7 +77,12 @@ def configure_cors(app):
             raise ValueError(
                 "FRONTEND_URL environment variable not set in production"
             )
-        allowed_origins.append(frontend_url)
+        origins = [o.strip() for o in frontend_url.split(",") if o.strip()]
+        if not origins:
+            raise ValueError(
+                "FRONTEND_URL environment variable not set in production"
+            )
+        allowed_origins.extend(origins)
     elif environment in ["development", "test", "local"]:
         allowed_origins.append("*")  # Allow all origins in development
     else:

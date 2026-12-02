@@ -731,16 +731,17 @@ class AgentService:
                             else getattr(session, "user_id", None)
                             or getattr(session, "userId", None)
                         )
-                        is_admin = UserRoleEnum.ADMIN in current_user.roles
                         if (
-                            s_user is not None
+                            isinstance(s_user, (str, int))
+                            and not isinstance(s_user, bool)
                             and str(s_user) != user_id
-                            and not is_admin
                         ):
-                            raise HTTPException(
-                                status_code=status.HTTP_403_FORBIDDEN,
-                                detail="Not authorized to access this session.",
-                            )
+                            roles = getattr(current_user, "roles", None) or ()
+                            if UserRoleEnum.ADMIN not in roles:
+                                raise HTTPException(
+                                    status_code=status.HTTP_403_FORBIDDEN,
+                                    detail="Not authorized to access this session.",
+                                )
                 except HTTPException:
                     raise
                 except Exception as inner_e:
@@ -1269,6 +1270,24 @@ class AgentService:
                             workspace_id=workspace_id,
                             user=current_user,
                         )
+                    else:
+                        s_user = (
+                            session.get("user_id") or session.get("userId")
+                            if isinstance(session, dict)
+                            else getattr(session, "user_id", None)
+                            or getattr(session, "userId", None)
+                        )
+                        if (
+                            isinstance(s_user, (str, int))
+                            and not isinstance(s_user, bool)
+                            and str(s_user) != user_id
+                        ):
+                            roles = getattr(current_user, "roles", None) or ()
+                            if UserRoleEnum.ADMIN not in roles:
+                                raise HTTPException(
+                                    status_code=status.HTTP_403_FORBIDDEN,
+                                    detail="Unauthorized: Session does not belong to current user.",
+                                )
             except HTTPException:
                 raise
             except Exception as e_err:
