@@ -47,7 +47,8 @@ describe('ImageStateService', () => {
     const state = service.getState();
     expect(state.prompt).toBe('');
     expect(state.aspectRatio).toBe('1:1');
-    expect(state.model).toBe('gemini-3.1-flash-lite-image');
+    expect(state.model).toBe('gemini-nano-banana-2.1');
+    expect(state.resolution).toBe('2K');
     expect(state.numberOfMedia).toBe(1);
   });
 

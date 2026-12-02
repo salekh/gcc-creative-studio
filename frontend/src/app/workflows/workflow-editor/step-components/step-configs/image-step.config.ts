@@ -131,7 +131,7 @@ export const IMAGE_STEP_CONFIG: StepConfig = {
       label: 'Model',
       type: 'select',
       options: model_options,
-      defaultValue: 'gemini-3.1-flash-image',
+      defaultValue: 'gemini-nano-banana-2.1',
     },
     {
       name: 'aspect_ratio',
@@ -149,7 +149,7 @@ export const IMAGE_STEP_CONFIG: StepConfig = {
         {value: '2K', label: '2K'},
         {value: '4K', label: '4K'},
       ],
-      defaultValue: '1K',
+      defaultValue: '2K',
     },
     {
       name: 'brand_guidelines',

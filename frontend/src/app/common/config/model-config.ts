@@ -33,6 +33,7 @@ export interface ModelCapability {
   maxConstrainedDuration?: number; // Max duration (s) when constrained by refs, extend, or end frame
   supportedAspectRatios: string[]; // e.g., ['16:9', '1:1']
   supportedResolutions: ('1K' | '2K' | '4K')[]; // e.g., ['1K', '2K', '4K']
+  defaultResolution?: '1K' | '2K' | '4K';
   supportedDurations: number[];
   supportsAudio?: boolean; // For video
   supportsNegativePrompt?: boolean;
@@ -56,6 +57,39 @@ export interface GenerationModelConfig {
 
 export const MODEL_CONFIGS: GenerationModelConfig[] = [
   // --- Image Models ---
+  {
+    value: 'gemini-nano-banana-2.1',
+    viewValue: 'Nano Banana 2.1',
+    type: 'IMAGE',
+    imageSrc: 'assets/images/banana-peel.png',
+    isImage: true,
+    capabilities: {
+      supportedModes: ['Text to Image', 'Ingredients to Image'],
+      maxReferenceImages: 14,
+      supportedAspectRatios: [
+        'auto',
+        '1:1',
+        '16:9',
+        '9:16',
+        '3:4',
+        '4:3',
+        '2:3',
+        '3:2',
+        '4:5',
+        '5:4',
+        '21:9',
+        '1:4',
+        '4:1',
+        '1:8',
+        '8:1',
+      ], // All
+      supportedResolutions: ['1K', '2K', '4K'],
+      defaultResolution: '2K',
+      supportedDurations: [],
+      supportsGoogleSearch: true,
+      supportsVideoReference: true,
+    },
+  },
   {
     value: 'gemini-3.1-flash-image',
     viewValue: 'Nano Banana 2',

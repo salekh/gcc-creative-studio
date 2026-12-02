@@ -35,7 +35,7 @@ resource "google_cloud_run_v2_service" "backend" {
   location            = var.region
   custom_audiences    = var.custom_audiences
   deletion_protection = false
-  
+
   # Standard ingress allowing authenticated IAM requests
   ingress = "INGRESS_TRAFFIC_ALL"
 
@@ -44,7 +44,7 @@ resource "google_cloud_run_v2_service" "backend" {
 
     vpc_access {
       network_interfaces {
-        network = var.vpc_network_name
+        network    = var.vpc_network_name
         subnetwork = var.vpc_subnet_name
       }
       egress = "PRIVATE_RANGES_ONLY"
@@ -95,7 +95,7 @@ resource "google_cloud_run_v2_service" "backend" {
         failure_threshold     = 25
         period_seconds        = 10
       }
-      
+
       liveness_probe {
         http_get {
           path = "/"
@@ -175,5 +175,11 @@ resource "google_project_iam_member" "agent_sa_cloudtrace_agent" {
 resource "google_project_iam_member" "agent_sa_logging_writer" {
   project = var.project_id
   role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.agent_sa.email}"
+}
+
+resource "google_project_iam_member" "agent_sa_service_usage_consumer" {
+  project = var.project_id
+  role    = "roles/serviceusage.serviceUsageConsumer"
   member  = "serviceAccount:${google_service_account.agent_sa.email}"
 }

@@ -40,6 +40,8 @@ class GenAIModelSetup:
     _agent_client: Client | None = None
     _client_lock = threading.Lock()
     _global_client: Client | None = None
+    _global_agent_client: Client | None = None
+    _global_client_lock = threading.Lock()
     _omni_client: Client | None = None
 
     @classmethod
@@ -98,31 +100,52 @@ class GenAIModelSetup:
     @classmethod
     def get_global_client(cls) -> Client:
         """Initializes and returns a shared global GenAI client instance for Gemini models."""
+        is_agent = is_agent_request.get()
+        if is_agent:
+            if cls._global_agent_client is None:
+                with cls._global_client_lock:
+                    if cls._global_agent_client is None:
+                        cls._global_agent_client = cls._create_global_client(
+                            is_agent=True
+                        )
+            return cls._global_agent_client
         if cls._global_client is None:
-            try:
-                config = config_service
-                project_id = config.PROJECT_ID
-                if project_id is None:
-                    raise ValueError("Project ID must be set.")
-
-                logger.info(
-                    f"Initializing shared global GenAI client for project '{project_id}' in location 'global'",
-                )
-
-                cls._global_client = Client(
-                    vertexai=config.INIT_VERTEX,
-                    project=project_id,
-                    location="global",
-                    http_options={
-                        "headers": {
-                            "user-agent": f"creative-studio/{VERSION} (+https://github.com/GoogleCloudPlatform/gcc-creative-studio)"
-                        }
-                    },
-                )
-            except Exception as e:
-                logger.error("Failed to initialize global GenAI client: %s", e)
-                raise
+            with cls._global_client_lock:
+                if cls._global_client is None:
+                    cls._global_client = cls._create_global_client(
+                        is_agent=False
+                    )
         return cls._global_client
+
+    @classmethod
+    def _create_global_client(cls, is_agent: bool) -> Client:
+        try:
+            config = config_service
+            project_id = config.PROJECT_ID
+            if project_id is None:
+                raise ValueError("Project ID must be set.")
+
+            logger.info(
+                f"Initializing shared global GenAI client for project '{project_id}' in location 'global' (is_agent={is_agent})",
+            )
+
+            user_agent_prefix = (
+                "creative-studio/izumi" if is_agent else "creative-studio"
+            )
+
+            return Client(
+                vertexai=config.INIT_VERTEX,
+                project=project_id,
+                location="global",
+                http_options={
+                    "headers": {
+                        "user-agent": f"{user_agent_prefix}/{VERSION} (+https://github.com/GoogleCloudPlatform/gcc-creative-studio)"
+                    }
+                },
+            )
+        except Exception as e:
+            logger.error("Failed to initialize global GenAI client: %s", e)
+            raise
 
     @classmethod
     def get_regional_client(cls, location: str | None = None) -> Client:

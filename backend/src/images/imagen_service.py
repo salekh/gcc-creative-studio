@@ -43,6 +43,7 @@ from src.common.media_utils import (
     extract_youtube_video_id,
     generate_image_thumbnail_from_gcs,
 )
+from src.common.request_context import is_agent_request
 from src.common.schema.genai_model_setup import GenAIModelSetup
 from src.common.schema.media_item_model import (
     AssetRoleEnum,
@@ -494,6 +495,31 @@ def _process_vto_in_background(
         )
 
 
+def _resolve_gemini_image_client(
+    model: GenerationModelEnum,
+    vertexai_client: Client | None,
+) -> Client:
+    """Returns the Vertex AI client for a Gemini image model, enforcing the
+    global endpoint for models that require it (e.g., gemini-nano-banana-2.1).
+    """
+    if vertexai_client is None:
+        return GenAIModelSetup.get_global_client()
+    if model.requires_global_endpoint:
+        client_location = getattr(
+            getattr(vertexai_client, "_api_client", None),
+            "location",
+            None,
+        )
+        if isinstance(client_location, str) and client_location != "global":
+            logger.info(
+                "Routing %s from location '%s' to global endpoint.",
+                model.value,
+                client_location,
+            )
+            return GenAIModelSetup.get_global_client()
+    return vertexai_client
+
+
 def gemini_generate_image(
     gcs_service: GcsService,
     vertexai_client: Client,
@@ -553,9 +579,19 @@ def gemini_generate_image(
             if aspect_ratio_val in ("auto", AspectRatioEnum.AUTO):
                 aspect_ratio_val = None
 
+            effective_resolution = (
+                resolution
+                if resolution is not None
+                else (
+                    model.default_image_resolution
+                    if model == GenerationModelEnum.GEMINI_NANO_BANANA_2_1
+                    else None
+                )
+            )
+
             image_config = types.ImageConfig(
                 aspect_ratio=aspect_ratio_val,
-                image_size=resolution,
+                image_size=effective_resolution,
             )
 
             tools = []
@@ -568,11 +604,7 @@ def gemini_generate_image(
                 image_config=image_config,
                 tools=tools if tools else None,
             )
-            client_to_use = (
-                vertexai_client
-                if vertexai_client is not None
-                else GenAIModelSetup.get_global_client()
-            )
+            client_to_use = _resolve_gemini_image_client(model, vertexai_client)
             response: types.GenerateContentResponse = (
                 client_to_use.models.generate_content(
                     model=model.value,
@@ -582,8 +614,9 @@ def gemini_generate_image(
             )
 
             grounding_metadata = None
+            selected_inline_data = None
 
-            for candidate in response.candidates:
+            for candidate in response.candidates or []:
                 if (
                     candidate.grounding_metadata
                     and candidate.grounding_metadata.grounding_chunks
@@ -595,37 +628,41 @@ def gemini_generate_image(
 
                 if candidate.content and candidate.content.parts:
                     for part in candidate.content.parts:
+                        # Gemini Nano Banana 2.1 emits intermediate 1K draft
+                        # images with thought=True before the final 2K/4K image.
+                        # Use strict `is True` so MagicMock test parts pass.
+                        if getattr(part, "thought", False) is True:
+                            continue
                         if part.inline_data:
-                            # The API returns image data as a base64 encoded
-                            # string
-                            image_data_base64 = part.inline_data.data or ""
-                            content_type = (
-                                part.inline_data.mime_type or "image/png"
-                            )
+                            selected_inline_data = part.inline_data
 
-                            # Upload using our GCS service
-                            image_url = gcs_service.store_to_gcs(
-                                folder="gemini_images",
-                                file_name=str(uuid.uuid4()),
-                                mime_type=content_type,
-                                contents=image_data_base64,
-                                bucket_name=bucket_name,
-                            )
-                            if not image_url:
-                                logger.debug("Error: image url not generated ")
-                                return None, None
+            if selected_inline_data is not None:
+                image_data = selected_inline_data.data or ""
+                content_type = selected_inline_data.mime_type or "image/png"
 
-                            # Create a standard types.Image object
-                            image_object = types.Image(
-                                gcs_uri=image_url,
-                                mime_type=content_type,
-                            )
-                            # Wrap it in a types.GeneratedImage and return
-                            # along with grounding metadata
-                            return (
-                                types.GeneratedImage(image=image_object),
-                                grounding_metadata,
-                            )
+                # Upload using our GCS service
+                image_url = gcs_service.store_to_gcs(
+                    folder="gemini_images",
+                    file_name=str(uuid.uuid4()),
+                    mime_type=content_type,
+                    contents=image_data,
+                    bucket_name=bucket_name,
+                )
+                if not image_url:
+                    logger.debug("Error: image url not generated ")
+                    return None, None
+
+                # Create a standard types.Image object
+                image_object = types.Image(
+                    gcs_uri=image_url,
+                    mime_type=content_type,
+                )
+                # Wrap it in a types.GeneratedImage and return
+                # along with grounding metadata
+                return (
+                    types.GeneratedImage(image=image_object),
+                    grounding_metadata,
+                )
 
             logger.debug("No image data found in the API response stream.")
             return None, None  # Return None if no image was found
@@ -641,6 +678,7 @@ def _process_image_in_background(
     media_item_id: int,
     request_dto: CreateImagenDto,
     current_user: UserModel,
+    is_agent: bool = False,
 ):
     """Background worker to handle image generation, GCS upload, and DB
     update."""
@@ -657,6 +695,7 @@ def _process_image_in_background(
     worker_logger = logging.getLogger(f"image_worker.{media_item_id}")
     worker_logger.setLevel(logging.INFO)
 
+    agent_token = is_agent_request.set(is_agent)
     try:
         # Configure logging for the worker process
         if worker_logger.hasHandlers():
@@ -698,15 +737,29 @@ def _process_image_in_background(
                     iam_signer_credentials = IamSignerCredentials()
                     cfg = config_service
 
-                    # Initialize GenAI client in the worker process
-                    client = GenAIModelSetup.init()
+                    # Initialize GenAI client in the worker process; enforce
+                    # global endpoint for models that require it (e.g., Nano
+                    # Banana 2.1, which returns 404 on regional endpoints).
+                    client = (
+                        GenAIModelSetup.get_global_client()
+                        if (
+                            request_dto.generation_model.requires_global_endpoint
+                            or (
+                                request_dto.generation_model.is_gemini_image_model
+                                and cfg.LOCATION != "global"
+                            )
+                        )
+                        else GenAIModelSetup.init()
+                    )
 
                     # --- GENERATION LOGIC ---
                     start_time = time.monotonic()
                     gcs_output_directory = f"gs://{cfg.GENMEDIA_BUCKET}"
 
-                    # original_prompt was unused
-                    if request_dto.enhance_prompt:
+                    # Preserve agent (Izumi) prompts verbatim so they are never
+                    # wrapped in UI JSON/style templates even if enhance_prompt
+                    # is toggled on the payload.
+                    if request_dto.enhance_prompt and not is_agent:
                         rewritten_prompt = (
                             await gemini_service.enhance_prompt_from_dto(
                                 dto=request_dto,
@@ -1367,6 +1420,8 @@ def _process_image_in_background(
         # We can't easily update DB here if the loop failed or session failed,
         # but we can try to create a fresh one if needed, or just log.
         # For now, just log as we might not have a loop.
+    finally:
+        is_agent_request.reset(agent_token)
 
 
 # --- STANDALONE WORKER FUNCTION ---
@@ -1978,6 +2033,7 @@ class ImagenService:
             media_item_id=placeholder_item.id,
             request_dto=request_dto,
             current_user=user,
+            is_agent=is_agent_request.get(),
         )
 
         logger.info(
@@ -1987,6 +2043,7 @@ class ImagenService:
                     "media_id": placeholder_item.id,
                     "user_email": user.email,
                     "model": request_dto.generation_model,
+                    "resolution": request_dto.resolution,
                 },
             },
         )

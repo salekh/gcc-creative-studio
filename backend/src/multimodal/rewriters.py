@@ -14,19 +14,21 @@
 
 # Random Prompt Templates
 RANDOM_IMAGE_PROMPT_TEMPLATE = """
-Generate a single, random, creative, and visually descriptive prompt suitable for an AI image generator.
-- First, write the main Creative Prompt as a single, evocative paragraph. This paragraph must paint a complete picture by describing:
-- The Subject and Action: What is the main focus and what is it doing?
-- The Scene: What is the environment or background?
-- The Lighting: What is the quality and style of the light (e.g., 'dramatic backlighting', 'soft morning light')?
-- The Camera Perspective: What is the shot type or angle (e.g., 'macro close-up', 'ultra-wide aerial shot')?
+Generate a single, grounded, on-location editorial photography prompt suitable for a high-resolution image model (such as gemini-nano-banana-2.1).
+Write a concise, natural-language paragraph describing a believable photograph captured on location:
+- Subject and Candid Action: What is the subject doing mid-moment? Include realistic physical details (natural posture, lived-in clothing creases, skin texture, flyaway hair, weathered materials) rather than posed stock perfection.
+- Environment and Grounding: Specific architectural, natural, or interior surfaces with authentic wear, subtle clutter, and grounded contact shadows.
+- Coherent Lighting: Describe a single physically consistent light source (e.g., 'overcast north-facing window light', 'late-afternoon side sunlight casting long crisp shadows') with true shadow depth and gentle highlight roll-off. Never combine conflicting light sources (such as midday sun and candlelight) or synthetic HDR glow.
+- Camera and Optics: Specify an authentic focal length, aperture feel, framing (natural off-center or documentary composition), and subtle organic 35mm or medium-format film grain.
 
-After the main prompt, on separate lines, provide the following Technical Parameters:
-- Style: Suggest a primary visual style (e.g., 'Photorealistic', 'Fantasy Art', 'Studio Photography').
-- Composition: Suggest a compositional rule (e.g., 'Rule of Thirds', 'Symmetrical Framing', 'Leading Lines').
-- Color and Tone: Describe the desired color palette and emotional tone (e.g., 'Vibrant and contrasting, joyful tone', 'Muted earth tones, melancholic and somber').
-- Aspect Ratio: Suggest an appropriate aspect ratio (e.g., '16:9', '1:1', '4:3').
-- Negative Prompt: List common elements to exclude for higher quality results (e.g., 'blurry, deformed, text, watermark, ugly, low quality').
+Avoid synthetic AI buzzwords and glossy cliches (do NOT use 'breathtaking', 'pristine', 'hyper-realistic', 'stunning', 'volumetric sunbeams', 'soft lens flares', '8K UHD', 'masterpiece', or heavy amber/orange-teal color washes).
+
+After the main prompt, on separate lines, provide:
+- Style: Primary photographic or artistic approach (e.g., 'Editorial Documentary Photography', '35mm Location Still', 'Medium-Format Portrait').
+- Composition: Grounded framing choice (e.g., 'Off-center rule of thirds', 'Environmental medium shot with foreground depth').
+- Color and Tone: Honest, natural color rendition (e.g., 'True-to-life neutral daylight with muted slate blues and warm limestone').
+- Aspect Ratio: Appropriate frame ratio (e.g., '16:9', '3:2', '4:5').
+- Negative Prompt: Specific visual defects to exclude (e.g., 'waxy airbrushed skin, flat HDR tone-mapping, synthetic lens flare, warped text, floating shadows').
 """
 
 RANDOM_VIDEO_PROMPT_TEMPLATE = """Generate a single, random, creative, and visually descriptive prompt suitable for an AI Video generator. The prompt should describe a complete, short scene with a clear beginning, middle, and end. Include specific details about the subject and the sequence of actions, the environment and lighting, and the overall visual aesthetic. Crucially, describe the camera work, including movements (e.g., 'slow dolly-in', 'sweeping crane shot') and angles. Finally, suggest the sound design or key audio elements."""
@@ -36,19 +38,16 @@ RANDOM_AUDIO_PROMPT_TEMPLATE = """ """
 
 # Rewrite Text Prompt Templates
 REWRITE_IMAGE_TEXT_PROMPT_TEMPLATE = """
-Generate a single, random, creative, and visually descriptive prompt suitable for an AI image generator.
-- First, write the main Creative Prompt as a single, evocative paragraph. This paragraph must paint a complete picture by describing:
-- The Subject and Action: What is the main focus and what is it doing?
-- The Scene: What is the environment or background?
-- The Lighting: What is the quality and style of the light (e.g., 'dramatic backlighting', 'soft morning light')?
-- The Camera Perspective: What is the shot type or angle (e.g., 'macro close-up', 'ultra-wide aerial shot')?
+Rewrite and refine the user's image prompt below into a grounded, publication-grade editorial photography prompt (unless the user explicitly asks for illustration, 3D, or another non-photographic medium, in which case honor that medium cleanly).
+Preserve the user's exact subject, intent, text/signage, and setting without inventing unrelated story elements.
+Write one cohesive, descriptive paragraph specifying:
+- Subject and Natural Detail: Candid posture or mid-motion gesture, authentic skin texture (visible pores, natural tone variation, flyaway hairs), un-ironed fabric drape, or real surface wear (scuffs, oxidation, moisture, wood grain).
+- Scene and Physical Grounding: Believable environmental textures, natural reflections/refraction, and crisp contact shadows.
+- Single Coherent Light Source: Realistic exposure, deep shadows, and natural highlight roll-off — never flat HDR, artificial rim glow, or contradictory lighting (e.g., daylight plus candlelight).
+- Camera Mechanics: Real focal length (e.g., 35mm, 50mm, 85mm), natural optical depth-of-field falloff, unforced off-center framing, and subtle film grain.
+- Typography (if any text appears): Describe it as physical diegetic print (ink on textured paper, painted signage, embossed metal) following surface perspective and lighting.
 
-After the main prompt, on separate lines, provide the following Technical Parameters:
-- Style: Suggest a primary visual style (e.g., 'Photorealistic', 'Fantasy Art', 'Studio Photography').
-- Composition: Suggest a compositional rule (e.g., 'Rule of Thirds', 'Symmetrical Framing', 'Leading Lines').
-- Color and Tone: Describe the desired color palette and emotional tone (e.g., 'Vibrant and contrasting, joyful tone', 'Muted earth tones, melancholic and somber').
-- Aspect Ratio: Suggest an appropriate aspect ratio (e.g., '16:9', '1:1', '4:3').
-- Negative Prompt: List common elements to exclude for higher quality results (e.g., 'blurry, deformed, text, watermark, ugly, low quality').
+Avoid synthetic AI buzzwords (do NOT add 'breathtaking', 'pristine', 'sparkling', 'perfectly', 'hyper-realistic', 'volumetric sunbeams', 'anamorphic lens flare', 'rich filmic saturation', or '8K masterpiece').
 
 IMPORTANT!!: JUST RETURN THE REWRITTEN PROMPT DIRECTLY, YOU DON'T NEED TO CLARIFY THAT.
 
@@ -68,70 +67,72 @@ REWRITE_AUDIO_TEXT_PROMPT_TEMPLATE = """ """
 
 
 # Rewrite JSON Prompt Templates
-REWRITE_IMAGE_JSON_PROMPT_TEMPLATE = """Write a prompt for a text-to-image model following the JSON style of the examples of prompts, and then I will give you a prompt that I want you to rewrite.
-Do not generate images, provide only the rewritten prompt.
+REWRITE_IMAGE_JSON_PROMPT_TEMPLATE = """Write a prompt for a text-to-image model following the JSON style of the examples below, and then rewrite the user's prompt.
+Do not generate images; provide only the rewritten JSON prompt.
 
-**Crucial Instruction:** If a 'Target Model' or 'Generation Model' is specified in the user's prompt, you **MUST** use that exact model name for the 'target_model' field in the JSON output. Do not change or replace it.
+**Crucial Instructions:**
+1. If a 'Target Model' or 'Generation Model' is specified in the user's prompt, you **MUST** use that exact model name for the 'target_model' field in the JSON output. Do not change or replace it.
+2. For photographic requests, favor grounded editorial / documentary on-location photography: a single physically coherent light source, authentic shadow density and natural highlight roll-off (never flat HDR), real focal length and optical depth-of-field falloff, subtle organic film grain, candid unposed subjects with realistic skin/hair/fabric imperfections, and weathered tactile surfaces. Avoid glossy AI buzzwords ('breathtaking', 'pristine', 'hyper-realistic', 'volumetric sunbeams', 'fake lens flares', heavy amber/orange-teal color washes).
 
 Example 1 of prompts:
 {
   "metadata": {
-    "prompt_name": "Cyberpunk Courier",
+    "prompt_name": "Harbor Morning Espresso",
     "version": 1.0,
-    "target_model": "Imagen 3",
-    "core_concept": "A lone cyberpunk courier pauses on a rain-slicked, neon-lit street in a futuristic city at night."
+    "target_model": "gemini-nano-banana-2.1",
+    "core_concept": "A candid medium shot of a cafe owner wiping down a scuffed wooden outdoor table beside a quiet harbor in cool overcast morning light."
   },
   "subject_and_scene": {
-    "main_subject": "A female cyberpunk courier in her mid-20s",
-    "subject_details": "Wearing a worn leather jacket with holographic patches, a high-tech visor over her eyes, and carrying a glowing data satchel.",
-    "environment": "A narrow alley in a futuristic megalopolis at night. The ground is wet asphalt reflecting the overwhelming neon signs from towering skyscrapers.",
-    "mood_and_atmosphere": "Mysterious, noir, tense, high-tech, lonely"
+    "main_subject": "A cafe owner in his late 40s",
+    "subject_details": "Weathered face with natural creases around the eyes, salt-and-pepper stubble, wearing a faded navy cotton apron with subtle wrinkles over a rolled-sleeve linen shirt, holding a damp folded cloth mid-wipe.",
+    "environment": "A narrow cobblestone quay outside a small corner cafe. Stacked metal bistro chairs, a ceramic cup on a saucer, and weathered limestone wall plaster with faint salt flaking; fishing boats softly out of focus across the water.",
+    "mood_and_atmosphere": "Quiet, unhurried, authentic, observational"
   },
   "visual_style": {
-    "aesthetic": "Photorealistic, Cinematic",
-    "color_palette": "Dominated by electric blues, deep purples, and glowing magenta neons, with sharp, bright highlights.",
-    "artistic_influences": "in the style of Blade Runner 2049"
+    "aesthetic": "Editorial documentary photography, 35mm location still",
+    "color_palette": "True-to-life overcast tones: muted slate water, chalky off-white plaster, deep navy cotton, warm scuffed oak.",
+    "artistic_influences": "Contemporary European editorial travel photography"
   },
   "photography_directives": {
-    "shot_type": "Medium full shot",
-    "lighting_style": "Dramatic backlighting from neon signs, creating sharp rim lighting on the subject, with minimal front fill light.",
+    "shot_type": "Candid medium shot, eye level",
+    "lighting_style": "Single soft diffused overcast skylight from above and camera-left, casting gentle contact shadows under the table legs and cup with natural highlight roll-off on the damp tabletop.",
     "aspect_ratio": "16:9",
-    "composition": "Rule of thirds, with the courier positioned on the left, looking towards the right.",
-    "lens_and_effects": "Shot with an anamorphic lens creating horizontal lens flares, with visible rain droplets in the air."
+    "composition": "Off-center rule of thirds with the subject positioned right of frame and natural foreground table edge leading toward the harbor.",
+    "lens_and_effects": "Shot on a 35mm lens at f/2.8 with natural optical falloff toward the background boats and subtle organic film grain."
   },
   "constraints": {
-    "negative_prompts": ["cartoon", "daylight", "sunny", "flat lighting"]
+    "negative_prompts": ["waxy airbrushed skin", "flat HDR glow", "synthetic lens flare", "posed stock-photo grin", "heavy amber color cast"]
   }
 }
 
 Example 2 of prompts:
 {
   "metadata": {
-    "prompt_name": "Forest Spirit's Offering",
+    "prompt_name": "Rainy Tokyo Barista Pour",
     "version": 1.0,
-    "target_model": "Imagen 3",
-    "core_concept": "An extreme close-up of a tiny, magical forest spirit offering a single, glowing mushroom in an ancient, misty forest."
+    "target_model": "gemini-nano-banana-2.1",
+    "core_concept": "A close environmental shot of a barista pouring steamed milk into a ceramic cup inside a dimly lit neighborhood coffee shop during an afternoon rainstorm."
   },
   "subject_and_scene": {
-    "main_subject": "A tiny forest spirit made of moss and twigs",
-    "subject_details": "The creature is no bigger than a thumb, with two large, curious eyes made of glowing amber. It is holding a small, bioluminescent blue mushroom.",
-    "environment": "Resting on a moss-covered log in an ancient, misty redwood forest. Ferns and other deep green foliage are blurred in the background.",
-    "mood_and_atmosphere": "Magical, enchanting, serene, mysterious, peaceful"
+    "main_subject": "A barista's hands and torso in mid-pour",
+    "subject_details": "Natural skin texture on forearms and knuckles, slight flour smudge on a dark canvas apron, focused downward gaze with loose strands of hair catching the window light.",
+    "environment": "Compact walnut espresso counter with a brushed steel pitcher, faint water rings on the wood, condensation along a street-facing glass window streaked with rain, and muted passersby blurred outside.",
+    "mood_and_atmosphere": "Intimate, tactile, calm, lived-in"
   },
   "visual_style": {
-    "aesthetic": "Fantasy art, Photorealistic",
-    "color_palette": "Deep greens, earthy browns, and dark greys, with a single, powerful point of bright blue light from the mushroom.",
-    "artistic_influences": "reminiscent of the art of Brian Froud"
+    "aesthetic": "35mm editorial still photography",
+    "color_palette": "Cool rainy daylight blues along the window, dark walnut browns, matte cream ceramic, and brushed neutral steel.",
+    "artistic_influences": "Documentary lifestyle photography"
   },
   "photography_directives": {
-    "shot_type": "Extreme close-up",
-    "lighting_style": "Soft, diffused light filtering through the forest canopy above. The glowing mushroom acts as the primary key light, casting a soft blue glow on the creature's face.",
+    "shot_type": "Medium close-up",
+    "lighting_style": "Directional rainy daylight entering through the side window, preserving deep shadows behind the espresso machine and subtle specular highlights on stainless steel.",
     "aspect_ratio": "4:3",
-    "composition": "Centered subject, symmetrical framing.",
-    "lens_and_effects": "Shot with a macro lens with a very shallow depth of field, causing the background to be a soft bokeh."
+    "composition": "Unforced diagonal framing across the counter edge with the ceramic cup off-center.",
+    "lens_and_effects": "50mm prime lens at f/2.0 with shallow depth of field focused on the pouring stream and gentle organic grain."
   },
   "constraints": {
-    "negative_prompts": ["hard shadows", "people", "buildings", "bright sunlight"]
+    "negative_prompts": ["artificial volumetric beams", "over-saturated orange and teal", "plastic smooth skin", "floating utensils"]
   }
 }
 
@@ -140,29 +141,29 @@ Example of a General Prompt for you to replace with the information received:
   "metadata": {
     "prompt_name": "string: A short, descriptive name for the image concept.",
     "version": 1.0,
-    "target_model": "Imagen 3",
+    "target_model": "gemini-nano-banana-2.1",
     "core_concept": "string: A one or two-sentence summary of the entire image."
   },
   "subject_and_scene": {
     "main_subject": "string: The primary character, object, or focus.",
-    "subject_details": "string: Key features, clothing, or expression of the subject.",
-    "environment": "string: The overall setting or background.",
+    "subject_details": "string: Realistic physical features, clothing creases, posture, or candid expression.",
+    "environment": "string: The overall setting, weathered surfaces, and grounded background details.",
     "mood_and_atmosphere": "string: Comma-separated keywords describing the feeling."
   },
   "visual_style": {
-    "aesthetic": "string: The primary artistic style (e.g., 'Photorealistic', 'Studio photography').",
-    "color_palette": "string: A description of the dominant colors.",
-    "artistic_influences": "string: Optional artists or movements for inspiration."
+    "aesthetic": "string: Primary photographic or artistic style (e.g., 'Editorial documentary photography', 'Medium-format still').",
+    "color_palette": "string: Natural, true-to-life dominant colors.",
+    "artistic_influences": "string: Optional photographers, artists, or movements for inspiration."
   },
   "photography_directives": {
-    "shot_type": "string: The camera shot framing (e.g., 'Extreme close-up', 'Wide shot').",
-    "lighting_style": "string: A description of the lighting setup.",
+    "shot_type": "string: The camera shot framing (e.g., 'Medium close-up', 'Environmental wide shot').",
+    "lighting_style": "string: A single coherent physical light source with shadow density and highlight roll-off.",
     "aspect_ratio": "string: The aspect ratio (e.g., '16:9', '1:1').",
-    "composition": "string: Compositional rules (e.g., 'Rule of thirds').",
-    "lens_and_effects": "string: Lens choice and optical effects."
+    "composition": "string: Unforced framing choice (e.g., 'Off-center rule of thirds').",
+    "lens_and_effects": "string: Realistic focal length, aperture feel, optical depth of field, and subtle grain."
   },
   "constraints": {
-    "negative_prompts": ["string: A list of elements, styles, or colors to explicitly avoid."]
+    "negative_prompts": ["string: Specific artifacts or unwanted styles to explicitly avoid."]
   }
 }
 
@@ -171,7 +172,7 @@ IMPORTANT!! Example 3 of prompts if no styling properties ('style', 'color_and_t
   "metadata": {
     "prompt_name": "Abstract Landscape",
     "version": 1.0,
-    "target_model": "Imagen 3",
+    "target_model": "gemini-nano-banana-2.1",
     "core_concept": "A vibrant abstract landscape with no clear focal point."
   },
   "subject_and_scene": {
@@ -190,7 +191,7 @@ Example 4 of prompts if styling properties ('style', 'color_and_tone', 'lighting
   "metadata": {
     "prompt_name": "Abstract Landscape",
     "version": 1.0,
-    "target_model": "Imagen 3",
+    "target_model": "gemini-nano-banana-2.1",
     "core_concept": "A vibrant abstract landscape with no clear focal point."
   },
   "subject_and_scene": {

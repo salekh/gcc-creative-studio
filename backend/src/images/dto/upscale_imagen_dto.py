@@ -65,6 +65,7 @@ class UpscaleImagenDto(BaseDto):
     ) -> GenerationModelEnum:
         """Ensures that only supported generation models for upscaling are used."""
         valid_models = [
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
             GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE,
         ]
         if value not in valid_models:

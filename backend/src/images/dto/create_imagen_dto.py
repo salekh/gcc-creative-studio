@@ -60,7 +60,7 @@ class CreateImagenDto(BaseDto):
     )
 
     generation_model: GenerationModelEnum = Field(
-        default=GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE_PREVIEW,
+        default=GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
         description="Model used for image generation.",
     )
     aspect_ratio: AspectRatioEnum = Field(
@@ -188,6 +188,7 @@ class CreateImagenDto(BaseDto):
     ) -> GenerationModelEnum:
         """Ensures that only supported generation models for imagen are used."""
         valid_generation_models = [
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
             GenerationModelEnum.GEMINI_2_5_FLASH_IMAGE_PREVIEW,
             GenerationModelEnum.GEMINI_2_5_FLASH_IMAGE,
             GenerationModelEnum.GEMINI_3_PRO_IMAGE_PREVIEW,
@@ -246,6 +247,17 @@ class CreateImagenDto(BaseDto):
                 f"Model '{model.value}' does not support video references."
             )
 
+        # Default resolution by model when caller omits it (e.g., 2K for Nano Banana 2.1).
+        if "resolution" not in self.model_fields_set:
+            self.resolution = model.default_image_resolution
+
+        # Resolution Validation (applies with or without reference inputs)
+        if model == GenerationModelEnum.GEMINI_3_1_FLASH_LITE_IMAGE:
+            if self.resolution != "1K":
+                raise ValueError(
+                    f"Model '{model.value}' only supports 1K resolution."
+                )
+
         if total_inputs == 0:
             return self  # No inputs, nothing to validate here.
 
@@ -261,12 +273,5 @@ class CreateImagenDto(BaseDto):
             raise ValueError(
                 f"Model '{model.value}' does not support image editing."
             )
-
-        # Resolution Validation
-        if model == GenerationModelEnum.GEMINI_3_1_FLASH_LITE_IMAGE:
-            if self.resolution != "1K":
-                raise ValueError(
-                    f"Model '{model.value}' only supports 1K resolution."
-                )
 
         return self

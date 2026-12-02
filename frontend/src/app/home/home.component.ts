@@ -103,7 +103,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   // This object holds the current state of all user selections.
   searchRequest: ImagenRequest = {
     prompt: '',
-    generationModel: 'gemini-3.1-flash-lite-image',
+    generationModel: 'gemini-nano-banana-2.1',
     aspectRatio: '1:1',
     numberOfMedia: 1,
     style: null,
@@ -115,7 +115,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     useBrandGuidelines: false,
     enhancePrompt: false,
     googleSearch: false,
-    resolution: '1K',
+    resolution: '2K',
   };
 
   modes = [
@@ -141,9 +141,8 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     m => m.type === 'IMAGE',
   );
   selectedGenerationModelObject =
-    this.generationModels.find(
-      m => m.value === 'gemini-3.1-flash-lite-image',
-    ) || this.generationModels[0];
+    this.generationModels.find(m => m.value === 'gemini-nano-banana-2.1') ||
+    this.generationModels[0];
   selectedGenerationModel = this.selectedGenerationModelObject.viewValue;
   aspectRatioOptions: {
     value: string;
@@ -664,6 +663,20 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       this.searchRequest.googleSearch = false;
     }
 
+    // Apply model default resolution when current resolution is unset or unsupported
+    const supportedRes = capabilities.supportedResolutions;
+    if (
+      supportedRes.length > 0 &&
+      (!this.searchRequest.resolution ||
+        !supportedRes.includes(this.searchRequest.resolution))
+    ) {
+      this.searchRequest.resolution =
+        capabilities.defaultResolution &&
+        supportedRes.includes(capabilities.defaultResolution)
+          ? capabilities.defaultResolution
+          : supportedRes[0];
+    }
+
     this.saveState();
   }
 
@@ -906,7 +919,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   resetAllFilters() {
     this.searchRequest = {
       prompt: '',
-      generationModel: 'gemini-3.1-flash-image',
+      generationModel: 'gemini-nano-banana-2.1',
       aspectRatio: '1:1',
       numberOfMedia: 1,
       style: null,
@@ -917,7 +930,7 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       negativePrompt: '',
       useBrandGuidelines: false,
       googleSearch: false,
-      resolution: '1K',
+      resolution: '2K',
     };
     this.negativePhrases = [];
     this.referenceImages = [];
@@ -943,11 +956,11 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
       );
 
     if (!supportsIngredients) {
-      const nanoBanana2 = this.generationModels.find(
-        m => m.value === 'gemini-3.1-flash-image',
-      );
-      if (nanoBanana2) {
-        this.selectModel(nanoBanana2);
+      const defaultEditModel =
+        this.generationModels.find(m => m.value === 'gemini-nano-banana-2.1') ||
+        this.generationModels.find(m => m.value === 'gemini-3.1-flash-image');
+      if (defaultEditModel) {
+        this.selectModel(defaultEditModel);
       }
     }
 

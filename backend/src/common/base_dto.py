@@ -62,6 +62,7 @@ class GenerationModelEnum(str, Enum):
     """Enum representing the available generation models."""
 
     # Image-Specific Models
+    GEMINI_NANO_BANANA_2_1 = "gemini-nano-banana-2.1"
     GEMINI_3_5_FLASH = "gemini-3.5-flash"
     GEMINI_1_5_FLASH = "gemini-1.5-flash"
     GEMINI_2_5_FLASH_IMAGE_PREVIEW = "gemini-2.5-flash-image-preview"
@@ -135,6 +136,7 @@ class GenerationModelEnum(str, Enum):
     def is_gemini_image_model(self) -> bool:
         """Returns True if the model is a Gemini image generation model."""
         return self in [
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
             GenerationModelEnum.GEMINI_2_5_FLASH_IMAGE_PREVIEW,
             GenerationModelEnum.GEMINI_2_5_FLASH_IMAGE,
             GenerationModelEnum.GEMINI_3_PRO_IMAGE_PREVIEW,
@@ -143,6 +145,18 @@ class GenerationModelEnum(str, Enum):
             GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE,
             GenerationModelEnum.GEMINI_3_1_FLASH_LITE_IMAGE,
         ]
+
+    @property
+    def requires_global_endpoint(self) -> bool:
+        """Returns True if Vertex AI serves this model only on the global endpoint."""
+        return self in (GenerationModelEnum.GEMINI_NANO_BANANA_2_1,)
+
+    @property
+    def default_image_resolution(self) -> Literal["1K", "2K", "4K"]:
+        """Returns the default output resolution for an image generation model."""
+        if self == GenerationModelEnum.GEMINI_NANO_BANANA_2_1:
+            return "2K"
+        return "1K"
 
     @property
     def is_gemini_omni_model(self) -> bool:
@@ -238,6 +252,7 @@ class GenerationModelEnum(str, Enum):
     def valid_aspect_ratios(self) -> list["AspectRatioEnum"]:
         """Returns the valid aspect ratios for the model."""
         if self in [
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
             GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE_PREVIEW,
             GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE,
             GenerationModelEnum.GEMINI_3_1_FLASH_LITE_IMAGE,
@@ -283,6 +298,7 @@ class GenerationModelEnum(str, Enum):
     def max_total_inputs(self) -> int:
         """Returns the maximum number of total inputs allowed for the model."""
         if self in [
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
             GenerationModelEnum.GEMINI_3_PRO_IMAGE_PREVIEW,
             GenerationModelEnum.GEMINI_3_PRO_IMAGE,
             GenerationModelEnum.GEMINI_3_1_FLASH_IMAGE_PREVIEW,
