@@ -31,14 +31,35 @@ import {environment} from '../environments/environment';
 export class AuthInterceptor implements HttpInterceptor {
   constructor(private authService: AuthService) {}
 
+  private isTrustedBackendUrl(url: string): boolean {
+    if (url.startsWith('/')) {
+      return !url.startsWith('//') && !url.startsWith('/\\');
+    }
+    if (!environment.backendURL.startsWith('http')) {
+      return false;
+    }
+    try {
+      const reqUrl = new URL(url);
+      const backendUrl = new URL(environment.backendURL);
+      if (reqUrl.origin !== backendUrl.origin) {
+        return false;
+      }
+      const basePath = backendUrl.pathname.replace(/\/+$/, '');
+      return (
+        basePath === '' ||
+        reqUrl.pathname === basePath ||
+        reqUrl.pathname.startsWith(`${basePath}/`)
+      );
+    } catch {
+      return false;
+    }
+  }
+
   intercept(
     request: HttpRequest<unknown>,
     next: HttpHandler,
   ): Observable<HttpEvent<unknown>> {
-    const isBackendUrl =
-      request.url.startsWith('/') ||
-      (environment.backendURL.startsWith('http') &&
-        request.url.startsWith(environment.backendURL));
+    const isBackendUrl = this.isTrustedBackendUrl(request.url);
     // Add validation for not intercepting the Google account url
     if (!isBackendUrl) {
       return next.handle(request);

@@ -14,10 +14,13 @@
 """Service for workbench project and timeline management."""
 
 import asyncio
+import datetime
 import gc
+import ipaddress
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,7 +30,8 @@ from google.cloud.logging.handlers import CloudLoggingHandler
 from google.cloud.logging import Client as LoggerClient
 from urllib.parse import urlparse
 
-from fastapi import Depends
+import httpx
+from fastapi import Depends, HTTPException, status
 from google.cloud import storage
 
 from src.auth.iam_signer_credentials_service import IamSignerCredentials
@@ -228,8 +232,23 @@ class WorkbenchService:
         self.ffmpeg_service = ffmpeg_service
         self.storage_client = storage.Client()
 
-    async def _enrich_timeline(self, timeline: TimelineResponse):
+    async def _enrich_timeline(
+        self, timeline: TimelineResponse, workspace_id: int | None = None
+    ):
         """Enriches a timeline with presigned URLs for video and audio clips."""
+
+        def _item_allowed(item: object, *, allow_system: bool = False) -> bool:
+            if isinstance(getattr(item, "deleted_at", None), datetime.datetime):
+                return False
+            if workspace_id is None:
+                return True
+            if allow_system and str(
+                getattr(item, "scope", "")
+            ).lower().endswith("system"):
+                return True
+            item_ws = getattr(item, "workspace_id", None)
+            return isinstance(item_ws, int) and item_ws == workspace_id
+
         for clip in timeline.video_clips:
             if clip.asset_ref:
                 gcs_uri = None
@@ -244,7 +263,11 @@ class WorkbenchService:
                         media_item = await self.media_repo.get_by_id(
                             media_item_id
                         )
-                        if media_item and media_item.gcs_uris:
+                        if (
+                            media_item
+                            and _item_allowed(media_item)
+                            and media_item.gcs_uris
+                        ):
                             gcs_uri = media_item.gcs_uris[0]
                             if media_item.thumbnail_uris:
                                 thumb_gcs_uri = media_item.thumbnail_uris[0]
@@ -258,7 +281,11 @@ class WorkbenchService:
                         source_asset = await self.source_asset_repo.get_by_id(
                             source_asset_id
                         )
-                        if source_asset and source_asset.gcs_uri:
+                        if (
+                            source_asset
+                            and _item_allowed(source_asset, allow_system=True)
+                            and source_asset.gcs_uri
+                        ):
                             gcs_uri = source_asset.gcs_uri
                             thumb_gcs_uri = source_asset.thumbnail_gcs_uri
 
@@ -288,7 +315,11 @@ class WorkbenchService:
                         media_item = await self.media_repo.get_by_id(
                             media_item_id
                         )
-                        if media_item and media_item.gcs_uris:
+                        if (
+                            media_item
+                            and _item_allowed(media_item)
+                            and media_item.gcs_uris
+                        ):
                             gcs_uri = media_item.gcs_uris[0]
                 elif clip.asset_ref.type == "source_asset":
                     source_asset_id = (
@@ -300,7 +331,11 @@ class WorkbenchService:
                         source_asset = await self.source_asset_repo.get_by_id(
                             source_asset_id
                         )
-                        if source_asset and source_asset.gcs_uri:
+                        if (
+                            source_asset
+                            and _item_allowed(source_asset, allow_system=True)
+                            and source_asset.gcs_uri
+                        ):
                             gcs_uri = source_asset.gcs_uri
 
                 if gcs_uri:
@@ -627,16 +662,92 @@ class WorkbenchService:
             raise ValueError("Empty URL")
         if url.startswith("gs://"):
             await asyncio.to_thread(self._download_gcs_blob, url, dest)
-        elif url.startswith("http"):
-            await asyncio.to_thread(urllib.request.urlretrieve, url, dest)
+        elif url.startswith("http://") or url.startswith("https://"):
+            await asyncio.to_thread(self._download_safe_http_asset, url, dest)
         elif url.startswith("blob:"):
             raise ValueError("Cannot render local blob URLs.")
         else:
             raise ValueError(f"Unsupported URL scheme: {url}")
 
+    def _download_safe_http_asset(self, url: str, dest: str):
+        """Downloads an asset only from HTTPS Google Cloud Storage URLs for the configured bucket."""
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("Only HTTPS asset URLs are permitted.")
+        if parsed.username or parsed.password:
+            raise ValueError("Credentials in asset URLs are not permitted.")
+
+        hostname = parsed.hostname.lower().rstrip(".")
+        allowed_bucket = getattr(self.gcs_service, "bucket_name", None) or ""
+        if not allowed_bucket:
+            raise ValueError("Configured GCS bucket is unavailable.")
+
+        path_clean = parsed.path or ""
+        if ".." in path_clean or "\\" in path_clean:
+            raise ValueError("Invalid asset URL path.")
+
+        is_allowed_gcs_host = False
+        if hostname in ("storage.googleapis.com", "storage.cloud.google.com"):
+            if path_clean.startswith(f"/{allowed_bucket}/"):
+                is_allowed_gcs_host = True
+        elif hostname == f"{allowed_bucket}.storage.googleapis.com":
+            if len(path_clean) > 1:
+                is_allowed_gcs_host = True
+
+        if not is_allowed_gcs_host:
+            raise ValueError(
+                "Asset URL must reference the configured Google Cloud Storage bucket."
+            )
+
+        # Reject private, loopback, link-local (incl. metadata 169.254.169.254), or reserved IPs.
+        addr_info = socket.getaddrinfo(
+            hostname, parsed.port or 443, type=socket.SOCK_STREAM
+        )
+        if not addr_info:
+            raise ValueError("Could not resolve asset URL host.")
+        for _, _, _, _, sockaddr in addr_info:
+            ip = ipaddress.ip_address(sockaddr[0])
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_multicast
+                or ip.is_reserved
+                or ip.is_unspecified
+            ):
+                raise ValueError(
+                    "Asset URL resolves to a restricted IP address."
+                )
+
+        max_bytes = 500 * 1024 * 1024  # 500 MB safety cap
+        written = 0
+        with httpx.Client(follow_redirects=False, timeout=30.0) as client:
+            with client.stream("GET", url) as resp:
+                if resp.status_code != 200:
+                    raise ValueError(
+                        f"Failed to download asset (HTTP {resp.status_code})."
+                    )
+                with open(dest, "wb") as out_f:
+                    for chunk in resp.iter_bytes(chunk_size=65536):
+                        written += len(chunk)
+                        if written > max_bytes:
+                            raise ValueError(
+                                "Asset exceeds maximum allowed size."
+                            )
+                        out_f.write(chunk)
+
     def _download_gcs_blob(self, gcs_uri: str, dest: str):
         try:
-            bucket_name, blob_name = gcs_uri.replace("gs://", "").split("/", 1)
+            if ".." in gcs_uri or "\\" in gcs_uri:
+                raise ValueError("Invalid GCS URI path.")
+            bucket_name, blob_name = gcs_uri.replace("gs://", "", 1).split(
+                "/", 1
+            )
+            allowed_bucket = getattr(self.gcs_service, "bucket_name", None)
+            if allowed_bucket and bucket_name != allowed_bucket:
+                raise ValueError(
+                    "Access to external GCS buckets is not permitted."
+                )
             bucket = self.storage_client.bucket(bucket_name)
             blob = bucket.blob(blob_name)
             blob.download_to_filename(dest)

@@ -44,7 +44,13 @@ class ProjectService:
                 media_item = await self.media_repo.get_by_id(
                     scene.first_frame_media_item_id
                 )
-                if media_item and media_item.gcs_uris:
+                if (
+                    media_item
+                    and media_item.gcs_uris
+                    and getattr(media_item, "deleted_at", None) is None
+                    and getattr(media_item, "workspace_id", None)
+                    == storyboard.workspace_id
+                ):
                     gcs_uri = media_item.gcs_uris[0]
                     presigned_url = await asyncio.to_thread(
                         self.iam_signer_credentials.generate_presigned_url,

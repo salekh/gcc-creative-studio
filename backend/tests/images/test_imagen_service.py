@@ -70,7 +70,7 @@ def fixture_mock_gcs_service():
     service.download_bytes_from_gcs.return_value = b"fake_bytes"
     service.store_to_gcs.return_value = "gs://bucket/uploaded.png"
     service.upload_bytes_to_gcs.return_value = "gs://bucket/uploaded_bytes.png"
-    service.bucket_name = "test-bucket"
+    service.bucket_name = "bucket"
     return service
 
 
@@ -476,6 +476,8 @@ class TestImagenServiceMethods:
     ):
         asset = MagicMock()
         asset.id = 101
+        asset.workspace_id = 1
+        asset.deleted_at = None
         asset.gcs_uri = "gs://bucket/large.png"
         mock_source_asset_repo.get_by_id.return_value = asset
         mock_gcs_service.download_bytes_from_gcs.return_value = (
@@ -515,6 +517,8 @@ class TestImagenServiceMethods:
     ):
         media = MagicMock()
         media.id = 111
+        media.workspace_id = 1
+        media.deleted_at = None
         media.gcs_uris = ["gs://bucket/existing_media.png"]
         mock_media_repo.get_by_id.return_value = media
 
@@ -1103,10 +1107,14 @@ def test_process_vto_in_background_sync(
         # Setup source asset mock returns for get_by_id
         person_asset = MagicMock()
         person_asset.id = 101
+        person_asset.workspace_id = 1
+        person_asset.deleted_at = None
         person_asset.gcs_uri = "gs://bucket/person.png"
 
         top_asset = MagicMock()
         top_asset.id = 102
+        top_asset.workspace_id = 1
+        top_asset.deleted_at = None
         top_asset.gcs_uri = "gs://bucket/garment.png"
 
         def get_by_id_side_effect(asset_id):
@@ -1192,6 +1200,8 @@ def test_process_upload_upscale_in_background_sync(
         # Mock existing asset return for Case 2
         existing_asset = MagicMock()
         existing_asset.id = 301
+        existing_asset.workspace_id = 1
+        existing_asset.deleted_at = None
         existing_asset.gcs_uri = "gs://bucket/original.png"
         mock_sa_repo.get_by_id.return_value = existing_asset
 
@@ -1267,6 +1277,8 @@ def test_process_upload_upscale_in_background_metadata_uses_configured_model(
 
         existing_asset = MagicMock()
         existing_asset.id = 301
+        existing_asset.workspace_id = 1
+        existing_asset.deleted_at = None
         existing_asset.gcs_uri = "gs://bucket/original.png"
         existing_asset.titles = None
         existing_asset.descriptions = None
@@ -1431,6 +1443,8 @@ def test_process_vto_in_background_sync_media_item(
         # Setup media item return for person_image
         parent_item = MagicMock()
         parent_item.id = 111
+        parent_item.workspace_id = 1
+        parent_item.deleted_at = None
         parent_item.gcs_uris = ["gs://bucket/person_gen.png"]
 
         # Make get_by_id return parent_item if id matches 111
@@ -1444,6 +1458,8 @@ def test_process_vto_in_background_sync_media_item(
         # Setup source asset return for top clothing
         top_asset = MagicMock()
         top_asset.id = 102
+        top_asset.workspace_id = 1
+        top_asset.deleted_at = None
         top_asset.gcs_uri = "gs://bucket/garment.png"
         mock_sa_repo.get_by_id.return_value = top_asset
 

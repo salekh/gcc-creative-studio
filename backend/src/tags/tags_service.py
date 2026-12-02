@@ -142,6 +142,23 @@ class TagsService:
 
     async def bulk_assign(self, dto: BulkAssignTagsDto, user_id: int):
         """Bulk assigns tags to multiple items, replacing existing ones."""
+        if dto.item_type not in ("media_item", "source_asset"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid item_type: {dto.item_type}",
+            )
+
+        requested_ids = set(dto.item_ids)
+        if requested_ids:
+            valid_ids = await self.repo.get_workspace_item_ids(
+                list(requested_ids), dto.workspace_id, dto.item_type
+            )
+            if not requested_ids.issubset(valid_ids):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="One or more items do not belong to the specified workspace.",
+                )
+
         # Resolve tag names to IDs
         tag_ids = []
         for name in dto.tag_names:
@@ -160,21 +177,10 @@ class TagsService:
                 )
             tag_ids.append(tag.id)
 
-        if dto.item_type == "media_item":
-            await self.repo.clear_tags_for_items(dto.item_ids, "media_item")
-            await self.repo.assign_tags_to_items(
-                dto.item_ids, tag_ids, "media_item"
-            )
-        elif dto.item_type == "source_asset":
-            await self.repo.clear_tags_for_items(dto.item_ids, "source_asset")
-            await self.repo.assign_tags_to_items(
-                dto.item_ids, tag_ids, "source_asset"
-            )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid item_type: {dto.item_type}",
-            )
+        await self.repo.clear_tags_for_items(dto.item_ids, dto.item_type)
+        await self.repo.assign_tags_to_items(
+            dto.item_ids, tag_ids, dto.item_type
+        )
 
         await self.repo.db.commit()
         return True

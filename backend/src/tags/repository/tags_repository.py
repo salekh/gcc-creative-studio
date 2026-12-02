@@ -171,6 +171,36 @@ class TagsRepository(BaseRepository[Tag, TagModel]):
         )
         await self.db.commit()
 
+    async def get_workspace_item_ids(
+        self,
+        item_ids: list[int],
+        workspace_id: int,
+        item_type: str,
+    ) -> set[int]:
+        """Returns the subset of item_ids belonging to workspace_id (non-deleted)."""
+        if not item_ids:
+            return set()
+        if item_type == "media_item":
+            from src.common.schema.media_item_model import MediaItem
+
+            stmt = select(MediaItem.id).where(
+                MediaItem.id.in_(item_ids),
+                MediaItem.workspace_id == workspace_id,
+                MediaItem.deleted_at.is_(None),
+            )
+        elif item_type == "source_asset":
+            from src.source_assets.schema.source_asset_model import SourceAsset
+
+            stmt = select(SourceAsset.id).where(
+                SourceAsset.id.in_(item_ids),
+                SourceAsset.workspace_id == workspace_id,
+                SourceAsset.deleted_at.is_(None),
+            )
+        else:
+            return set()
+        result = await self.db.execute(stmt)
+        return set(result.scalars().all())
+
     async def clear_tags_for_items(
         self, item_ids: list[int], item_type: str, commit: bool = True
     ):

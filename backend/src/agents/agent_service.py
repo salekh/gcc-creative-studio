@@ -26,7 +26,7 @@ import vertexai
 from vertexai import agent_engines
 
 from src.config.config_service import config_service
-from src.users.user_model import UserModel
+from src.users.user_model import UserModel, UserRoleEnum
 from src.workspaces.workspace_service import WorkspaceService
 from src.projects.project_repository import StoryboardRepository
 from src.projects.project_service import ProjectService
@@ -457,8 +457,35 @@ class AgentService:
             else:
                 mapped_events.append(str(e))
 
+        def redact_session_state(state_obj: Any) -> dict:
+            if not isinstance(state_obj, dict):
+                return {}
+            try:
+                token_key = self._get_agent_config(appName).get(
+                    "token_key", "user_auth_token"
+                )
+            except Exception:
+                token_key = "user_auth_token"
+            cleaned = {}
+            for k, v in state_obj.items():
+                key_lower = str(k).lower()
+                if (
+                    k == token_key
+                    or "auth_token" in key_lower
+                    or key_lower in ("authorization", "x-user-authorization")
+                ):
+                    continue
+                if isinstance(v, str) and (
+                    v.startswith("Bearer ") or v.startswith("ya29" + ".")
+                ):
+                    continue
+                cleaned[k] = v
+            return cleaned
+
         if isinstance(session, dict):
-            s_state = session.get("session_state") or session.get("state", {})
+            s_state = redact_session_state(
+                session.get("session_state") or session.get("state", {})
+            )
             s_time = (
                 session.get("update_time")
                 or session.get("last_update_time")
@@ -509,10 +536,10 @@ class AgentService:
             else (fallback_user_id or "")
         )
 
-        s_state = getattr(session, "session_state", None) or getattr(
-            session, "state", {}
+        s_state = redact_session_state(
+            getattr(session, "session_state", None)
+            or getattr(session, "state", {})
         )
-        s_state = s_state if isinstance(s_state, dict) else {}
 
         s_time = getattr(session, "update_time", None) or getattr(
             session, "last_update_time", None
@@ -679,6 +706,43 @@ class AgentService:
 
                     if session is None:
                         raise ValueError("Session not found")
+
+                    s_state = (
+                        session.get("session_state") or session.get("state")
+                        if isinstance(session, dict)
+                        else getattr(session, "session_state", None)
+                        or getattr(session, "state", None)
+                    )
+                    s_workspace_id = (
+                        s_state.get("workspace_id")
+                        if isinstance(s_state, dict)
+                        else None
+                    )
+                    if s_workspace_id is not None:
+                        if int(s_workspace_id) != int(workspace_id):
+                            raise HTTPException(
+                                status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Not authorized to access this session.",
+                            )
+                    else:
+                        s_user = (
+                            session.get("user_id") or session.get("userId")
+                            if isinstance(session, dict)
+                            else getattr(session, "user_id", None)
+                            or getattr(session, "userId", None)
+                        )
+                        is_admin = UserRoleEnum.ADMIN in current_user.roles
+                        if (
+                            s_user is not None
+                            and str(s_user) != user_id
+                            and not is_admin
+                        ):
+                            raise HTTPException(
+                                status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Not authorized to access this session.",
+                            )
+                except HTTPException:
+                    raise
                 except Exception as inner_e:
                     if "Session not found" in str(inner_e) or "404" in str(
                         inner_e
@@ -731,6 +795,8 @@ class AgentService:
                 session_dto = self._map_session_to_dto(
                     session, appName, user_id, events=events_list
                 )
+            except HTTPException:
+                raise
             except Exception as e:
                 logger.error(
                     f"Unexpected error fetching session {resolved_session_id} details: {e}",
@@ -877,10 +943,21 @@ class AgentService:
                             workspace_id=int(s_workspace_id),
                             user=current_user,
                         )
+            except HTTPException:
+                raise
             except Exception as e_err:
-                logger.warning(
-                    f"Could not retrieve session for delete authorization: {e_err}"
-                )
+                if "404" in str(e_err) or "not found" in str(e_err).lower():
+                    logger.warning(
+                        f"Session {session_id} not found during delete authorization: {e_err}"
+                    )
+                else:
+                    logger.warning(
+                        f"Could not verify session authorization for delete: {e_err}"
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Unauthorized: Could not verify session workspace authorization.",
+                    ) from e_err
 
             await self._sessions_delete(
                 agent_name, appName, user_id, session_id
@@ -1162,7 +1239,7 @@ class AgentService:
                 workspace_id=workspace_id,
                 user=current_user,
             )
-        elif session_id is not None:
+        if session_id is not None:
             try:
                 agent_config = self._get_agent_config(body["appName"])
                 agent_name = agent_config.get("resource_name")
@@ -1179,11 +1256,21 @@ class AgentService:
                         s_workspace_id = s_state.get("workspace_id")
 
                     if s_workspace_id is not None:
-                        workspace_id = int(s_workspace_id)
+                        session_ws_int = int(s_workspace_id)
+                        if workspace_id is not None and session_ws_int != int(
+                            workspace_id
+                        ):
+                            raise HTTPException(
+                                status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Unauthorized: Session does not belong to the requested workspace.",
+                            )
+                        workspace_id = session_ws_int
                         await self.workspace_auth.authorize(
                             workspace_id=workspace_id,
                             user=current_user,
                         )
+            except HTTPException:
+                raise
             except Exception as e_err:
                 logger.warning(
                     f"Could not retrieve session workspace for chat authorization: {e_err}"

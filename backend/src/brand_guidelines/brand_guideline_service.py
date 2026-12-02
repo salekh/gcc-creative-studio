@@ -363,8 +363,26 @@ class BrandGuidelineService:
                     detail=f"Workspace with ID '{request_dto.workspace_id}' not found.",
                 )
 
+        raw_filename = (request_dto.filename or "").replace("\\", "/")
+        if (
+            not raw_filename
+            or "/" in raw_filename
+            or ".." in raw_filename
+            or any(c in raw_filename for c in ("\x00", "\n", "\r"))
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid filename.",
+            )
+        safe_filename = os.path.basename(raw_filename)
+        if not safe_filename or safe_filename in (".", ".."):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid filename.",
+            )
+
         file_uuid = uuid.uuid4()
-        destination_blob_name = f"brand-guidelines/{request_dto.workspace_id or 'global'}/uploads/{file_uuid}/{request_dto.filename}"
+        destination_blob_name = f"brand-guidelines/{request_dto.workspace_id or 'global'}/uploads/{file_uuid}/{safe_filename}"
 
         signed_url, gcs_uri = await asyncio.to_thread(
             self.iam_signer_credentials.generate_v4_upload_signed_url,
@@ -417,6 +435,24 @@ class BrandGuidelineService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only a system admin can create global brand guidelines.",
+            )
+
+        # 1b. Validate gcs_uri belongs strictly to the expected upload prefix
+        expected_prefix = (
+            f"gs://{self.gcs_service.bucket_name}/"
+            f"brand-guidelines/{workspace_id or 'global'}/uploads/"
+        )
+        if (
+            not isinstance(gcs_uri, str)
+            or not gcs_uri.startswith(expected_prefix)
+            or ".." in gcs_uri
+            or "\\" in gcs_uri
+            or any(c in gcs_uri for c in ("\x00", "\n", "\r"))
+            or len(gcs_uri) <= len(expected_prefix)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid gcs_uri for brand guideline upload.",
             )
 
         # 2. Check for and delete an existing guideline for the workspace

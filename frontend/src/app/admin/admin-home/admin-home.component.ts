@@ -539,10 +539,13 @@ export class AdminHomeComponent implements OnInit, AfterViewInit, OnDestroy {
           .select((event.currentTarget as any).parentNode)
           .datum() as any;
         const value = d[1] - d[0];
+        const label = d.data.workspaceName || `ID ${d.data.workspaceId}`;
+        const metric =
+          layer.key.charAt(0).toUpperCase() + layer.key.slice(1);
+        tooltip.text('');
+        tooltip.append('div').text(`Workspace: ${label}`);
+        tooltip.append('div').text(`${metric}: ${value}`);
         tooltip
-          .html(
-            `Workspace: ${d.data.workspaceName || `ID ${d.data.workspaceId}`}<br>${layer.key.charAt(0).toUpperCase() + layer.key.slice(1)}: ${value}`,
-          )
           .style('left', event.pageX + 10 + 'px')
           .style('top', event.pageY - 28 + 'px');
       })

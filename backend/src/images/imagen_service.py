@@ -14,6 +14,7 @@
 
 
 import asyncio
+import datetime
 import io
 import logging
 import os
@@ -76,6 +77,24 @@ from src.users.repository.user_repository import UserRepository
 from src.users.user_model import UserModel
 
 logger = logging.getLogger(__name__)
+
+
+def _is_asset_deleted(asset: object) -> bool:
+    return isinstance(getattr(asset, "deleted_at", None), datetime.datetime)
+
+
+def _belongs_to_workspace(
+    obj: object, workspace_id: int, *, allow_system_scope: bool = False
+) -> bool:
+    if (
+        allow_system_scope
+        and getattr(obj, "scope", None) == AssetScopeEnum.SYSTEM
+    ):
+        return True
+    obj_ws = getattr(obj, "workspace_id", None)
+    if isinstance(obj_ws, int):
+        return obj_ws == workspace_id
+    return False
 
 
 def optimize_image_bytes(data: bytes, max_size: int = 1024) -> bytes:
@@ -200,7 +219,15 @@ def _process_vto_in_background(
                                 asset = await source_asset_repo.get_by_id(
                                     inp.source_asset_id,
                                 )
-                                if not asset:
+                                if (
+                                    not asset
+                                    or _is_asset_deleted(asset)
+                                    or not _belongs_to_workspace(
+                                        asset,
+                                        request_dto.workspace_id,
+                                        allow_system_scope=True,
+                                    )
+                                ):
                                     raise ValueError(
                                         f"Source asset {inp.source_asset_id} not found."
                                     )
@@ -217,6 +244,10 @@ def _process_vto_in_background(
                                 )
                                 if (
                                     not parent_item
+                                    or _is_asset_deleted(parent_item)
+                                    or not _belongs_to_workspace(
+                                        parent_item, request_dto.workspace_id
+                                    )
                                     or not parent_item.gcs_uris
                                     or not (
                                         0
@@ -697,7 +728,15 @@ def _process_image_in_background(
                             source_asset = await source_asset_repo.get_by_id(
                                 asset_id
                             )
-                            if source_asset:
+                            if (
+                                source_asset
+                                and not _is_asset_deleted(source_asset)
+                                and _belongs_to_workspace(
+                                    source_asset,
+                                    request_dto.workspace_id,
+                                    allow_system_scope=True,
+                                )
+                            ):
                                 is_youtube = (
                                     source_asset.asset_type
                                     == AssetTypeEnum.YOUTUBE_VIDEO
@@ -751,17 +790,21 @@ def _process_image_in_background(
 
                     if request_dto.source_media_items:
                         for gen_input in request_dto.source_media_items:
-                            source_media_items_list.append(gen_input)
                             parent_item = await media_repo.get_by_id(
                                 gen_input.media_item_id,
                             )
                             if (
                                 parent_item
+                                and not _is_asset_deleted(parent_item)
+                                and _belongs_to_workspace(
+                                    parent_item, request_dto.workspace_id
+                                )
                                 and parent_item.gcs_uris
                                 and 0
                                 <= gen_input.media_index
                                 < len(parent_item.gcs_uris)
                             ):
+                                source_media_items_list.append(gen_input)
                                 gcs_uri = parent_item.gcs_uris[
                                     gen_input.media_index
                                 ]
@@ -793,7 +836,14 @@ def _process_image_in_background(
                         ref = request_dto.reference_video
                         if ref.type == "media_item":
                             parent_item = await media_repo.get_by_id(ref.id)
-                            if parent_item and parent_item.gcs_uris:
+                            if (
+                                parent_item
+                                and not _is_asset_deleted(parent_item)
+                                and _belongs_to_workspace(
+                                    parent_item, request_dto.workspace_id
+                                )
+                                and parent_item.gcs_uris
+                            ):
                                 index = ref.index or 0
                                 if not (0 <= index < len(parent_item.gcs_uris)):
                                     worker_logger.warning(
@@ -848,7 +898,15 @@ def _process_image_in_background(
                             video_asset = await source_asset_repo.get_by_id(
                                 ref.id
                             )
-                            if video_asset:
+                            if (
+                                video_asset
+                                and not _is_asset_deleted(video_asset)
+                                and _belongs_to_workspace(
+                                    video_asset,
+                                    request_dto.workspace_id,
+                                    allow_system_scope=True,
+                                )
+                            ):
                                 is_youtube = (
                                     video_asset.asset_type
                                     == AssetTypeEnum.YOUTUBE_VIDEO
@@ -1450,7 +1508,15 @@ def _process_upload_upscale_in_background(
                             existing_asset = await source_asset_repo.get_by_id(
                                 source_asset_id,
                             )
-                            if not existing_asset:
+                            if (
+                                not existing_asset
+                                or _is_asset_deleted(existing_asset)
+                                or not _belongs_to_workspace(
+                                    existing_asset,
+                                    workspace_id,
+                                    allow_system_scope=True,
+                                )
+                            ):
                                 raise ValueError(
                                     f"Source asset {source_asset_id} not found",
                                 )
@@ -1471,7 +1537,13 @@ def _process_upload_upscale_in_background(
                             existing_media = await media_repo.get_by_id(
                                 media_item_id_existing,
                             )
-                            if not existing_media:
+                            if (
+                                not existing_media
+                                or _is_asset_deleted(existing_media)
+                                or not _belongs_to_workspace(
+                                    existing_media, workspace_id
+                                )
+                            ):
                                 raise ValueError(
                                     f"Media item {media_item_id_existing} "
                                     f"not found",
@@ -1723,7 +1795,13 @@ class ImagenService:
                     asset = await self.source_asset_repo.get_by_id(
                         int(source_asset_id)
                     )
-                    if not asset:
+                    if (
+                        not asset
+                        or _is_asset_deleted(asset)
+                        or not _belongs_to_workspace(
+                            asset, workspace_id, allow_system_scope=True
+                        )
+                    ):
                         raise ValueError(
                             f"Source asset {source_asset_id} not found"
                         )
@@ -1736,7 +1814,11 @@ class ImagenService:
             elif media_item_id_existing:
                 # It's an existing MediaItem
                 media = await self.media_repo.get_by_id(media_item_id_existing)
-                if not media:
+                if (
+                    not media
+                    or _is_asset_deleted(media)
+                    or not _belongs_to_workspace(media, workspace_id)
+                ):
                     raise ValueError(
                         f"Media item {media_item_id_existing} not found"
                     )
@@ -1983,20 +2065,26 @@ class ImagenService:
     async def get_media_item_with_presigned_urls(
         self,
         media_id: str,
+        workspace_id: int | None = None,
     ) -> MediaItemResponse | None:
         """Fetches a MediaItem by its ID and enriches it with presigned URLs.
 
         Args:
             media_id: The unique ID of the media item.
+            workspace_id: Optional workspace scope enforced when supplied.
 
         Returns:
             A MediaItemResponse object with presigned URLs, or None if
-            not found.
+            not found or outside the authorized workspace.
 
         """
-        # 1. Fetch the base document from Firestore
+        # 1. Fetch the base document
         media_item = await self.media_repo.get_by_id(media_id)
-        if not media_item:
+        if not media_item or _is_asset_deleted(media_item):
+            return None
+        if workspace_id is not None and not _belongs_to_workspace(
+            media_item, workspace_id
+        ):
             return None
 
         # 2. Create tasks to generate all presigned URLs in parallel
@@ -2030,31 +2118,49 @@ class ImagenService:
                 else request_dto.mime_type
             )
 
-            if request_dto.user_image.startswith(
-                "gs://"
-            ) or request_dto.user_image.startswith("http"):
+            if request_dto.user_image.startswith("gs://"):
+                allowed_bucket = getattr(self.gcs_service, "bucket_name", None)
+                if (
+                    ".." in request_dto.user_image
+                    or "\\" in request_dto.user_image
+                    or (
+                        allowed_bucket
+                        and not request_dto.user_image.startswith(
+                            f"gs://{allowed_bucket}/"
+                        )
+                    )
+                ):
+                    raise ValueError(
+                        "Invalid GCS URI: must reference the configured bucket."
+                    )
                 image_for_api = types.Image(
                     gcs_uri=request_dto.user_image,
                     mime_type=mime_type_str,
                 )
-                if request_dto.user_image.startswith("gs://"):
-                    orig_bytes = self.gcs_service.download_bytes_from_gcs(
-                        request_dto.user_image,
-                    )
+                orig_bytes = self.gcs_service.download_bytes_from_gcs(
+                    request_dto.user_image,
+                )
+            elif request_dto.user_image.startswith(
+                "http://"
+            ) or request_dto.user_image.startswith("https://"):
+                raise ValueError(
+                    "HTTP/HTTPS image URLs are not permitted for upscaling."
+                )
             else:
                 import base64
 
                 try:
-                    orig_bytes = base64.b64decode(request_dto.user_image)
+                    orig_bytes = base64.b64decode(
+                        request_dto.user_image, validate=True
+                    )
                     image_for_api = types.Image(
                         image_bytes=orig_bytes,
                         mime_type=mime_type_str,
                     )
-                except Exception:
-                    image_for_api = types.Image(
-                        gcs_uri=request_dto.user_image,
-                        mime_type=mime_type_str,
-                    )
+                except Exception as b64_err:
+                    raise ValueError(
+                        "Invalid user_image: expected base64 data or configured gs:// URI."
+                    ) from b64_err
 
             # Determine original dimensions
             orig_w, orig_h = None, None

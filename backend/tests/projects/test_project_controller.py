@@ -28,6 +28,7 @@ from src.projects.dto.project_dto import (
     StoryboardResponse,
 )
 from src.projects.project_service import ProjectService
+from src.workspaces.workspace_auth_guard import WorkspaceAuth
 
 
 def _storyboard(storyboard_id=14, user_id=1, session_id="s1"):
@@ -50,13 +51,22 @@ def fixture_mock_agent_service():
     return AsyncMock(spec=AgentService)
 
 
+@pytest.fixture(name="mock_workspace_auth")
+def fixture_mock_workspace_auth():
+    return AsyncMock(spec=WorkspaceAuth)
+
+
 @pytest.fixture(autouse=True)
-def _override_services(mock_project_service, mock_agent_service):
+def _override_services(
+    mock_project_service, mock_agent_service, mock_workspace_auth
+):
     app.dependency_overrides[ProjectService] = lambda: mock_project_service
     app.dependency_overrides[AgentService] = lambda: mock_agent_service
+    app.dependency_overrides[WorkspaceAuth] = lambda: mock_workspace_auth
     yield
     app.dependency_overrides.pop(ProjectService, None)
     app.dependency_overrides.pop(AgentService, None)
+    app.dependency_overrides.pop(WorkspaceAuth, None)
 
 
 @pytest.fixture(name="as_agent")

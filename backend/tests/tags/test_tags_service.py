@@ -128,6 +128,7 @@ class TestBulkAssign:
             workspace_id=1,
         )
 
+        mock_tags_repo.get_workspace_item_ids.return_value = {1, 2}
         mock_tags_repo.find_by_name.side_effect = (
             lambda name, workspace_id: TagModel(
                 id=10 if name == "tag10" else 20,
@@ -155,6 +156,7 @@ class TestBulkAssign:
             workspace_id=1,
         )
 
+        mock_tags_repo.get_workspace_item_ids.return_value = {1}
         mock_tags_repo.find_by_name.return_value = TagModel(
             id=10, name="tag10", workspace_id=1
         )

@@ -898,6 +898,7 @@ class GalleryService:
             user=current_user,
         )
 
+        is_admin = UserRoleEnum.ADMIN in current_user.roles
         folder_ids = [
             it.id for it in bulk_move_dto.items if it.type == "folder"
         ]
@@ -905,6 +906,19 @@ class GalleryService:
         if folder_ids:
             folders = await self.folder_repo.get_folders_by_ids(folder_ids)
             folder_map = {f.id: f for f in folders}
+            for f in folders:
+                await self.workspace_auth.authorize(
+                    workspace_id=f.workspace_id,
+                    user=current_user,
+                )
+                if not is_admin and getattr(f, "user_id", None) not in (
+                    None,
+                    current_user.id,
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="You do not have permission to move this folder.",
+                    )
 
         if folder_ids and bulk_move_dto.conflict_strategy is None:
             existing_map = await self.folder_repo.get_existing_folders_map(
@@ -947,6 +961,14 @@ class GalleryService:
                             workspace_id=media_item.workspace_id,
                             user=current_user,
                         )
+                        if (
+                            not is_admin
+                            and media_item.user_id != current_user.id
+                        ):
+                            raise HTTPException(
+                                status_code=status.HTTP_403_FORBIDDEN,
+                                detail="You do not have permission to move this media item.",
+                            )
 
                         if (
                             media_item.workspace_id
@@ -978,6 +1000,11 @@ class GalleryService:
                             workspace_id=asset.workspace_id,
                             user=current_user,
                         )
+                        if not is_admin and asset.user_id != current_user.id:
+                            raise HTTPException(
+                                status_code=status.HTTP_403_FORBIDDEN,
+                                detail="You do not have permission to move this source asset.",
+                            )
 
                         if (
                             asset.workspace_id

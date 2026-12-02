@@ -550,6 +550,10 @@ def _resolve_value(value: Any, user_input_ids: frozenset[str]) -> Any:
         }
     if isinstance(value, (list, tuple)):
         return [_resolve_value(item, user_input_ids) for item in value]
+    if isinstance(value, str):
+        # Escape literal GCP Workflows expression delimiters so user-supplied
+        # strings are never evaluated as Workflows expressions (CWE-917).
+        return value.replace("${", "$${")
     return value
 
 

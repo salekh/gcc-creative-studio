@@ -348,7 +348,7 @@ async def test_render_timeline_success_video_only(service):
     )
     request = TimelineRequest(clips=[clip])
 
-    with patch("src.workbench.workbench_service.urllib.request.urlretrieve"):
+    with patch.object(service, "_download_safe_http_asset"):
         with patch("src.workbench.ffmpeg_service.subprocess.run") as mock_run:
             mock_process_ffprobe = MagicMock(
                 returncode=0, stdout=b'{"streams": [{"codec_type": "video"}]}'
@@ -384,7 +384,7 @@ async def test_render_timeline_ffmpeg_failure(service):
     )
     request = TimelineRequest(clips=[clip])
 
-    with patch("src.workbench.workbench_service.urllib.request.urlretrieve"):
+    with patch.object(service, "_download_safe_http_asset"):
         with patch("src.workbench.ffmpeg_service.subprocess.run") as mock_run:
             mock_ffprobe = MagicMock(
                 returncode=0, stdout=b'{"streams": [{"codec_type": "video"}]}'

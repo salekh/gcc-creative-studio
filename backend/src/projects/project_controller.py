@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from src.auth.auth_guard import get_current_user
 from src.common.request_context import is_agent_request
 from src.users.user_model import UserModel
+from src.workspaces.workspace_auth_guard import WorkspaceAuth
 from src.agents.agent_service import AgentService
 from src.projects.project_service import ProjectService
 from src.projects.dto.project_dto import (
@@ -45,7 +46,12 @@ async def create_storyboard(
     storyboard_create: StoryboardCreate,
     current_user: UserModel = Depends(get_current_user),
     project_service: ProjectService = Depends(),
+    workspace_auth: WorkspaceAuth = Depends(),
 ):
+    await workspace_auth.authorize(
+        workspace_id=storyboard_create.workspace_id,
+        user=current_user,
+    )
     storyboard = await project_service.create_storyboard(
         storyboard_create,
         current_user.id,
@@ -77,7 +83,12 @@ async def list_storyboards(
     session_id: str | None = None,
     current_user: UserModel = Depends(get_current_user),
     project_service: ProjectService = Depends(),
+    workspace_auth: WorkspaceAuth = Depends(),
 ):
+    await workspace_auth.authorize(
+        workspace_id=workspace_id,
+        user=current_user,
+    )
     storyboards = await project_service.list_storyboards(
         workspace_id, session_id
     )
