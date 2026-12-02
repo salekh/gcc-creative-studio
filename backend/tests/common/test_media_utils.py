@@ -194,6 +194,36 @@ def test_concatenate_videos_called_process_error():
             assert res is None
 
 
+def test_concatenate_videos_invalid_inputs():
+    # Newline injection attempt
+    res = concatenate_videos(
+        ["/tmp/v1.mp4", "/tmp/v2.mp4'\nfile 'http://malicious"],
+        "/tmp/output.mp4",
+    )
+    assert res is None
+
+    # Carriage return attempt
+    res = concatenate_videos(
+        ["/tmp/v1.mp4", "/tmp/v2.mp4\rfile 'http://malicious"],
+        "/tmp/output.mp4",
+    )
+    assert res is None
+
+    # Invalid output path
+    res = concatenate_videos(
+        ["/tmp/v1.mp4", "/tmp/v2.mp4"],
+        "/tmp/out\nput.mp4",
+    )
+    assert res is None
+
+    # Empty string in paths
+    res = concatenate_videos(
+        ["/tmp/v1.mp4", ""],
+        "/tmp/output.mp4",
+    )
+    assert res is None
+
+
 def test_extract_youtube_video_id_valid_and_invalid():
     assert (
         extract_youtube_video_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ")

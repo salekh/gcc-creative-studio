@@ -123,6 +123,62 @@ class TestGetCurrentUser:
             in exc_info.value.detail
         )
 
+    @pytest.mark.anyio
+    @patch("requests.get")
+    async def test_get_current_user_ya29_audience_valid(
+        self, mock_requests_get, mock_user_service, mock_request, monkeypatch
+    ):
+        monkeypatch.setattr(config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id")
+        monkeypatch.setattr(config_service, "ALLOWED_ORGS_STR", "")
+
+        from unittest.mock import MagicMock
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "email": "test@example.com",
+            "name": "Test User",
+            "aud": "legit-client-id",
+        }
+        mock_requests_get.return_value = mock_resp
+
+        user = await get_current_user(
+            request=mock_request,
+            token="ya29" + ".valid_token",
+            user_service=mock_user_service,
+        )
+
+        assert user.email == "test@example.com"
+        assert user.name == "Test User"
+
+    @pytest.mark.anyio
+    @patch("requests.get")
+    async def test_get_current_user_ya29_audience_mismatch(
+        self, mock_requests_get, mock_user_service, mock_request, monkeypatch
+    ):
+        monkeypatch.setattr(config_service, "GOOGLE_TOKEN_AUDIENCE", "legit-client-id")
+        monkeypatch.setattr(config_service, "ALLOWED_ORGS_STR", "")
+
+        from unittest.mock import MagicMock
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "email": "victim@example.com",
+            "name": "Victim User",
+            "aud": "attacker-client-id",
+            "azp": "attacker-client-id",
+        }
+        mock_requests_get.return_value = mock_resp
+
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user(
+                request=mock_request,
+                token="ya29" + ".attacker_token",
+                user_service=mock_user_service,
+            )
+
+        assert exc_info.value.status_code == 401
+        assert "Invalid Google access token" in exc_info.value.detail
+
 
 class TestRoleChecker:
     """Tests for RoleChecker class."""

@@ -299,8 +299,11 @@ class SourceAssetService:
             local_path = None
             if is_video:
                 # --- Video Upload Logic ---
+                safe_filename = os.path.basename(filename) if filename else "asset"
+                if not safe_filename or safe_filename in (".", ".."):
+                    safe_filename = "asset"
                 os.makedirs(temp_dir, exist_ok=True)
-                local_path = os.path.join(temp_dir, filename or "asset")
+                local_path = os.path.join(temp_dir, safe_filename)
                 with open(local_path, "wb") as buffer:
                     buffer.write(contents)
 
@@ -315,7 +318,7 @@ class SourceAssetService:
                 # Upload the original video
                 final_gcs_uri = self.gcs_service.upload_file_to_gcs(
                     local_path=local_path,
-                    destination_blob_name=f"source_assets/{user.id}/{file_hash}/{filename}",
+                    destination_blob_name=f"source_assets/{user.id}/{file_hash}/{safe_filename}",
                     mime_type="video/mp4",
                 )
 
@@ -882,8 +885,11 @@ class SourceAssetService:
             local_path = None
             if is_video:
                 # --- Video Upload Logic ---
+                safe_filename = os.path.basename(filename) if filename else "asset"
+                if not safe_filename or safe_filename in (".", ".."):
+                    safe_filename = "asset"
                 os.makedirs(temp_dir, exist_ok=True)
-                local_path = os.path.join(temp_dir, filename)
+                local_path = os.path.join(temp_dir, safe_filename)
                 with open(local_path, "wb") as buffer:
                     buffer.write(contents)
 
@@ -897,7 +903,7 @@ class SourceAssetService:
                 # Upload the video
                 final_gcs_uri = self.gcs_service.upload_file_to_gcs(
                     local_path=local_path,
-                    destination_blob_name=f"source_assets/{user.id}/{file_hash}/{filename}",
+                    destination_blob_name=f"source_assets/{user.id}/{file_hash}/{safe_filename}",
                     mime_type=mime_type_guess or "video/mp4",
                 )
 

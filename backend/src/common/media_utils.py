@@ -176,6 +176,23 @@ def concatenate_videos(video_paths: list[str], output_path: str) -> str | None:
         logger.error("Concatenation requires at least two video files.")
         return None
 
+    if (
+        not output_path
+        or not isinstance(output_path, str)
+        or any(c in output_path for c in ("\n", "\r", "\0"))
+    ):
+        logger.error("Invalid output path for concatenation.")
+        return None
+
+    for path in video_paths:
+        if (
+            not path
+            or not isinstance(path, str)
+            or any(c in path for c in ("\n", "\r", "\0"))
+        ):
+            logger.error("Invalid video path for concatenation: %r", path)
+            return None
+
     # Create a temporary file to list the input videos for ffmpeg
     list_file_path = os.path.join(
         os.path.dirname(output_path), "concat_list.txt"
@@ -183,8 +200,9 @@ def concatenate_videos(video_paths: list[str], output_path: str) -> str | None:
     with open(list_file_path, "w", encoding="utf-8") as f:
         for path in video_paths:
             absolute_path = os.path.abspath(path)
-            # ffmpeg requires file paths to be escaped
-            f.write(f"file '{absolute_path}'\n")
+            # ffmpeg concat demuxer requires single quotes to be escaped
+            escaped_path = absolute_path.replace("'", "'\\''")
+            f.write(f"file '{escaped_path}'\n")
 
     command = [
         "ffmpeg",

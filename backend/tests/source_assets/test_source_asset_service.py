@@ -858,3 +858,52 @@ async def test_create_asset_response_youtube(service):
         == "https://img.youtube.com/vi/dQw4w9WgXcQ/mqdefault.jpg"
     )
     assert res.user_email == "test@example.com"
+
+
+@pytest.mark.anyio
+@patch("src.source_assets.source_asset_service.generate_thumbnail")
+@patch("src.source_assets.source_asset_service.get_video_dimensions")
+async def test_upload_asset_video_path_traversal_sanitization(
+    mock_get_dimensions, mock_generate_thumbnail, service, mock_dependencies, sample_user, tmp_path
+):
+    mock_get_dimensions.return_value = (1920, 1080)
+    mock_generate_thumbnail.return_value = "/tmp/thumb.png"
+    mock_dependencies["repo"].find_by_hash.return_value = None
+    mock_dependencies["gcs_service"].upload_file_to_gcs.return_value = (
+        "gs://bucket/vid.mp4"
+    )
+    mock_dependencies["iam_signer"].generate_presigned_url.return_value = (
+        "https://signed.url"
+    )
+
+    saved_asset = SourceAssetModel(
+        id=21,
+        workspace_id=1,
+        user_id=1,
+        gcs_uri="gs://b",
+        original_filename="../../../tmp/evil.mp4",
+        file_hash="h2",
+        mime_type=MimeTypeEnum.VIDEO_MP4,
+    )
+    mock_dependencies["repo"].create.return_value = saved_asset
+
+    traversal_target = tmp_path / "traversal_pwned.txt"
+
+    response = await service.upload_asset(
+        user=sample_user,
+        file_bytes=b"fake_video_bytes",
+        filename=str(traversal_target),
+        workspace_id=1,
+        mime_type="video/mp4",
+    )
+
+    assert response.id == 21
+    # Ensure file was not written to the absolute / traversal path
+    assert not traversal_target.exists()
+
+    # Check upload_file_to_gcs destination_blob_name contains sanitized filename
+    call_args = mock_dependencies["gcs_service"].upload_file_to_gcs.call_args_list
+    assert len(call_args) >= 1
+    dest_blob = call_args[0].kwargs.get("destination_blob_name")
+    assert "traversal_pwned.txt" in dest_blob
+    assert not dest_blob.startswith("/")

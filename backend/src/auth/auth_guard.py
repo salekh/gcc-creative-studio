@@ -139,6 +139,28 @@ async def get_current_user(
                     detail="Invalid Google access token.",
                 )
 
+            google_token_audience = config_service.GOOGLE_TOKEN_AUDIENCE
+            if google_token_audience:
+                token_aud = decoded_token.get("aud")
+                token_azp = decoded_token.get("azp")
+                token_issued_to = decoded_token.get("issued_to")
+
+                aud_matches = False
+                if isinstance(token_aud, list):
+                    aud_matches = google_token_audience in token_aud
+                elif token_aud == google_token_audience:
+                    aud_matches = True
+                elif token_azp == google_token_audience:
+                    aud_matches = True
+                elif token_issued_to == google_token_audience:
+                    aud_matches = True
+
+                if not aud_matches:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid Google access token.",
+                    )
+
             if "name" not in decoded_token and "email" in decoded_token:
                 email_prefix = decoded_token["email"].split("@")[0]
                 decoded_token["name"] = (
