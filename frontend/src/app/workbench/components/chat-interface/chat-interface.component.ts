@@ -30,6 +30,7 @@ import {
 } from '@angular/core';
 import {
   AgentChatService,
+  AgentRuntimeInfo,
   ChatMessageUI,
   StageMilestone,
   SSECallbacks,
@@ -110,6 +111,38 @@ export class ChatInterfaceComponent
   private markdownService = inject(MarkdownService);
 
   sessions = this.agentChatService.sessions;
+  runtimeInfo =
+    this.agentChatService.runtimeInfo ?? signal<AgentRuntimeInfo | null>(null);
+  observedAgentModels =
+    this.agentChatService.observedAgentModels ??
+    signal<Record<string, string>>({});
+  showTelemetryPopover = signal<boolean>(false);
+  observedModelEntries = computed<{agent: string; model: string}[]>(() =>
+    Object.entries(this.observedAgentModels()).map(([agent, model]) => ({
+      agent,
+      model,
+    })),
+  );
+  telemetryPillLabel = computed<string>(() => {
+    const info = this.runtimeInfo();
+    const observed = this.observedModelEntries();
+    const latestLlm =
+      observed.length > 0
+        ? observed[observed.length - 1].model
+        : info?.narrative_llm || 'gemini-4-neon';
+    const shortLlm = this.formatShortModelName(latestLlm);
+    const shortImage = this.formatShortModelName(
+      info?.image_model || 'gemini-nano-banana-2.1',
+    );
+    const imageRes = info?.image_resolution || '2K';
+    const shortVideo = this.formatShortModelName(
+      info?.video_model || 'gemini-omni-1.2-flash',
+    );
+    const shortMusic = this.formatShortModelName(
+      info?.music_model || 'lyria-3-pro-preview',
+    );
+    return `${shortLlm} · ${shortImage} (${imageRes}) · ${shortVideo} · ${shortMusic}`;
+  });
   topics = signal<{[key: string]: any}>({});
   chatMessages = this.agentChatService.chatMessages;
   filteredChatMessages = computed(() => {
@@ -321,8 +354,38 @@ export class ChatInterfaceComponent
     });
   });
 
+  toggleTelemetryPopover(): void {
+    this.showTelemetryPopover.update(open => !open);
+  }
+
+  closeTelemetryPopover(): void {
+    this.showTelemetryPopover.set(false);
+  }
+
+  private formatShortModelName(raw: string): string {
+    const base = raw.split(' ')[0].trim();
+    if (base === 'gemini-4-neon') return 'neon';
+    if (base === 'gemini-4-hydrogen') return 'hydrogen';
+    if (base === 'gemini-4-argon') return 'argon';
+    if (base === 'gemini-nano-banana-2.1') return 'nb-2.1';
+    if (base === 'gemini-omni-1.2-flash') return 'omni-1.2';
+    if (base === 'lyria-3-pro-preview') return 'lyria-3-pro';
+    if (base === 'lyria-3-clip-preview') return 'lyria-3-clip';
+    return base.replace(/^gemini-/, '');
+  }
+
   ngOnInit() {
     this.isBrowser = typeof window !== 'undefined';
+    if (
+      typeof this.agentChatService.getRuntimeInfo === 'function' &&
+      !this.runtimeInfo()
+    ) {
+      this.agentChatService.getRuntimeInfo().subscribe({
+        error: () => {
+          // Graceful fallback: telemetry pill still displays defaults + live SSE model_version.
+        },
+      });
+    }
     this.markdownService.renderer.link = (
       arg1: any,
       arg2?: any,

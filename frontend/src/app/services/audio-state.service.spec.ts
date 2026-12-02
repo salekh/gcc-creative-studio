@@ -69,17 +69,17 @@ describe('AudioStateService', () => {
     expect(state.sampleCount).toBe(2);
   });
 
-  it('should default lyriaModel to Lyria 3 Clip', () => {
+  it('should default lyriaModel to Lyria 3 Pro', () => {
     expect(service.getState().lyriaModel).toBe(DEFAULT_LYRIA_MODEL);
-    expect(DEFAULT_LYRIA_MODEL).toBe('lyria-3-clip-preview');
+    expect(DEFAULT_LYRIA_MODEL).toBe('lyria-3-pro-preview');
   });
 
   it('should keep a valid persisted lyriaModel', () => {
     localStorage.setItem(
       'audio_generation_state',
-      JSON.stringify({lyriaModel: 'lyria-3-pro-preview'}),
+      JSON.stringify({lyriaModel: 'lyria-3-clip-preview'}),
     );
-    expect(service.getState().lyriaModel).toBe('lyria-3-pro-preview');
+    expect(service.getState().lyriaModel).toBe('lyria-3-clip-preview');
   });
 
   it('should fall back to the default lyriaModel for unknown or non-Lyria IDs', () => {

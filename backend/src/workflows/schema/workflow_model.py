@@ -247,7 +247,7 @@ class GenerateAudioInputs(BaseModel):
 
 
 class GenerateAudioSettings(BaseModel):
-    model: str
+    model: str = "lyria-3-pro-preview"
     voice_name: str | None = None
     language_code: str | None = None
     negative_prompt: str | None = None

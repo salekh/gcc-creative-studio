@@ -29,7 +29,7 @@ class CreateAudioDto(BaseDto):
     """
 
     model: GenerationModelEnum = Field(
-        default=GenerationModelEnum.LYRIA_002,
+        default=GenerationModelEnum.LYRIA_3_PRO_PREVIEW,
         description="The model to use for generation (Lyria, Chirp, Gemini TTS).",
     )
 

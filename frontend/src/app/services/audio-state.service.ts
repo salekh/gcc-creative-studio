@@ -29,7 +29,7 @@ export interface AudioState {
   selectedVoice: string;
 }
 
-export const DEFAULT_LYRIA_MODEL = 'lyria-3-clip-preview';
+export const DEFAULT_LYRIA_MODEL = 'lyria-3-pro-preview';
 
 @Injectable({
   providedIn: 'root',

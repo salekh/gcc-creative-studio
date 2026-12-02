@@ -345,6 +345,121 @@
     </div>
   </div>
 
+  <!-- Discreet Model Telemetry Pill & Popover -->
+  <div class="relative flex justify-end mt-1.5 px-1">
+    <button
+      type="button"
+      (click)="toggleTelemetryPopover()"
+      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-neutral-900/60 border border-neutral-700/60 text-[10px] font-mono text-neutral-400 hover:text-neutral-100 opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
+      [attr.aria-expanded]="showTelemetryPopover()"
+      title="Show active model telemetry"
+      data-testid="model-telemetry-pill"
+    >
+      <span aria-hidden="true">&#9881;</span>
+      <span class="truncate max-w-[260px]">{{ telemetryPillLabel() }}</span>
+    </button>
+
+    <div
+      *ngIf="showTelemetryPopover()"
+      class="absolute bottom-full right-0 mb-1.5 z-30 w-80 max-w-[90vw] bg-neutral-900/95 border border-neutral-700/80 rounded-xl p-3 shadow-2xl text-[11px] font-mono text-neutral-200 backdrop-blur-sm"
+      role="dialog"
+      aria-label="Active Model Telemetry"
+      data-testid="model-telemetry-popover"
+    >
+      <div
+        class="flex items-center justify-between pb-1.5 mb-2 border-b border-neutral-800"
+      >
+        <span class="text-[10px] uppercase tracking-wider text-neutral-400">
+          Model Telemetry
+        </span>
+        <button
+          type="button"
+          (click)="closeTelemetryPopover()"
+          class="text-neutral-500 hover:text-neutral-200 leading-none px-1 cursor-pointer"
+          aria-label="Close model telemetry"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-1.5 text-[10px] leading-snug">
+        <div class="flex justify-between gap-2">
+          <span class="text-neutral-500">Engine ID</span>
+          <span class="text-neutral-200 truncate">{{
+            runtimeInfo()?.agent_engine_id || 'local'
+          }}</span>
+        </div>
+        <div class="flex justify-between gap-2">
+          <span class="text-neutral-500">Session</span>
+          <span class="text-neutral-200 truncate">{{
+            currentSessionId || '—'
+          }}</span>
+        </div>
+
+        <div class="pt-1.5 mt-0.5 border-t border-neutral-800">
+          <div class="text-neutral-500 mb-1">Live Observed LLM (SSE)</div>
+          <ng-container
+            *ngIf="observedModelEntries().length > 0; else configuredLlm"
+          >
+            <div
+              *ngFor="let entry of observedModelEntries()"
+              class="flex justify-between gap-2 py-0.5"
+            >
+              <span class="text-neutral-400 truncate">{{ entry.agent }}</span>
+              <span class="text-emerald-300 shrink-0">{{ entry.model }}</span>
+            </div>
+          </ng-container>
+          <ng-template #configuredLlm>
+            <div class="text-neutral-400">
+              Configured:
+              <span class="text-neutral-200">{{
+                runtimeInfo()?.narrative_llm || 'gemini-4-neon (xhigh)'
+              }}</span>
+            </div>
+          </ng-template>
+          <div class="text-neutral-500 mt-0.5">
+            Fallback:
+            <span class="text-neutral-300">{{
+              runtimeInfo()?.narrative_fallback ||
+                'gemini-4-hydrogen (xhigh → high)'
+            }}</span>
+          </div>
+        </div>
+
+        <div
+          class="pt-1.5 mt-0.5 border-t border-neutral-800 flex flex-col gap-1"
+        >
+          <div class="flex justify-between gap-2">
+            <span class="text-neutral-500">Image</span>
+            <span class="text-neutral-200 truncate"
+              >{{ runtimeInfo()?.image_model || 'gemini-nano-banana-2.1' }} ({{
+                runtimeInfo()?.image_resolution || '2K'
+              }})</span
+            >
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-neutral-500">Video</span>
+            <span class="text-neutral-200 truncate">{{
+              runtimeInfo()?.video_model || 'gemini-omni-1.2-flash'
+            }}</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-neutral-500">Music</span>
+            <span class="text-neutral-200 truncate">{{
+              runtimeInfo()?.music_model || 'lyria-3-pro-preview'
+            }}</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-neutral-500">TTS</span>
+            <span class="text-neutral-200 truncate">{{
+              runtimeInfo()?.tts_model || 'gemini-3.1-flash-tts-preview'
+            }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Agent Unavailable Banner -->
   <div class="mt-2 flex flex-col gap-2" *ngIf="agentUnavailable()">
     <div

@@ -155,3 +155,17 @@ class CharacterStateResponseDto(BaseModel):
     of each key, ready to be merged into the UI's campaign state)."""
 
     state: Dict[str, Any]
+
+
+# --- GET /runtime-info ---
+class AgentRuntimeInfoResponseDto(BaseModel):
+    """Read-only summary of configured active generation models and short engine ID."""
+
+    narrative_llm: str
+    narrative_fallback: str
+    image_model: str
+    image_resolution: str
+    video_model: str
+    music_model: str
+    tts_model: str
+    agent_engine_id: Optional[str] = None

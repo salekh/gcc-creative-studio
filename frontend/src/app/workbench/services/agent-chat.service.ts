@@ -104,6 +104,18 @@ export interface CharacterStateResponse {
   state: Record<string, unknown>;
 }
 
+/** Read-only summary returned by `GET /api/agent/runtime-info`. */
+export interface AgentRuntimeInfo {
+  narrative_llm: string;
+  narrative_fallback: string;
+  image_model: string;
+  image_resolution: string;
+  video_model: string;
+  music_model: string;
+  tts_model: string;
+  agent_engine_id: string | null;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -173,6 +185,10 @@ export class AgentChatService {
   // Shared sessions state & caching
   sessions = signal<ChatSession[]>([]);
   chatMessages = signal<any[]>([]);
+  // Live per-agent `model_version` observed from ADK SSE chunks or session events.
+  observedAgentModels = signal<Record<string, string>>({});
+  // Configured active generation defaults returned by `GET /api/agent/runtime-info`.
+  runtimeInfo = signal<AgentRuntimeInfo | null>(null);
   private lastLoadedWorkspaceId: number | null = null;
   private lastLoadedAgent = '';
   private lastLoadedSessionId: string | null = null;
@@ -234,9 +250,57 @@ export class AgentChatService {
     if (storyboardId) {
       params += `&storyboard_id=${storyboardId}`;
     }
-    return this.http.get<SessionDetailResponse>(
-      `${this.apiUrl}/sessions/detail?${params}`,
-    );
+    return this.http
+      .get<SessionDetailResponse>(`${this.apiUrl}/sessions/detail?${params}`)
+      .pipe(
+        tap((detail: SessionDetailResponse) => {
+          this.clearObservedModels();
+          this.recordObservedModelsFromEvents(detail?.session?.events);
+        }),
+      );
+  }
+
+  getRuntimeInfo(): Observable<AgentRuntimeInfo> {
+    return this.http
+      .get<AgentRuntimeInfo>(`${this.apiUrl}/runtime-info`)
+      .pipe(tap((info: AgentRuntimeInfo) => this.runtimeInfo.set(info)));
+  }
+
+  recordObservedModel(event: unknown): void {
+    if (!event || typeof event !== 'object') {
+      return;
+    }
+    const rec = event as Record<string, unknown>;
+    const rawModel = rec['model_version'] ?? rec['modelVersion'];
+    if (typeof rawModel !== 'string' || !rawModel.trim()) {
+      return;
+    }
+    const rawAuthor = rec['author'];
+    const author =
+      typeof rawAuthor === 'string' && rawAuthor.trim()
+        ? rawAuthor.trim()
+        : 'agent';
+    const model = rawModel.trim();
+    const current = this.observedAgentModels();
+    if (current[author] === model) {
+      return;
+    }
+    this.observedAgentModels.set({...current, [author]: model});
+  }
+
+  recordObservedModelsFromEvents(events: unknown[] | null | undefined): void {
+    if (!Array.isArray(events)) {
+      return;
+    }
+    for (const evt of events) {
+      this.recordObservedModel(evt);
+    }
+  }
+
+  clearObservedModels(): void {
+    if (Object.keys(this.observedAgentModels()).length > 0) {
+      this.observedAgentModels.set({});
+    }
   }
 
   deleteSession(sessionId: string, workspaceId?: number): Observable<void> {
@@ -420,6 +484,7 @@ export class AgentChatService {
               }
               try {
                 const parsed = JSON.parse(data);
+                this.recordObservedModel(parsed);
                 if (parsed.error) {
                   const errObj = new Error(parsed.error);
                   if (parsed.code) (errObj as any).code = parsed.code;

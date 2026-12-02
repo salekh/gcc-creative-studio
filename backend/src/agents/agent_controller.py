@@ -19,9 +19,12 @@ from typing import Any, List
 from fastapi import APIRouter, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from src.auth.auth_guard import get_current_user
+from src.common.base_dto import GenerationModelEnum
+from src.config.config_service import config_service
 from src.users.user_model import UserModel
 from src.agents.agent_service import AgentService
 from src.agents.agent_dtos import (
+    AgentRuntimeInfoResponseDto,
     ChatRequestDto,
     ChatResponseDto,
     CharacterStateResponseDto,
@@ -40,6 +43,35 @@ logger = logging.getLogger(__name__)
 
 APP_NAME = "ads_x"
 security = HTTPBearer()
+
+
+def _extract_short_engine_id(resource_name: str | None) -> str | None:
+    """Returns only the trailing numeric Reasoning Engine ID (never full paths/projects)."""
+    if not resource_name:
+        return None
+    tail = resource_name.strip().rstrip("/").rsplit("/", 1)[-1]
+    return tail if tail.isdigit() else None
+
+
+@router.get("/runtime-info", response_model=AgentRuntimeInfoResponseDto)
+async def get_runtime_info(
+    current_user: UserModel = Depends(get_current_user),
+) -> AgentRuntimeInfoResponseDto:
+    """Return read-only configured active model defaults and short engine ID."""
+    _ = current_user
+    default_image_model = GenerationModelEnum.GEMINI_NANO_BANANA_2_1
+    return AgentRuntimeInfoResponseDto(
+        narrative_llm="gemini-4-neon (xhigh)",
+        narrative_fallback="gemini-4-hydrogen (xhigh \u2192 high)",
+        image_model=default_image_model.value,
+        image_resolution=default_image_model.default_image_resolution,
+        video_model=config_service.VEO_MODEL_ID,
+        music_model=config_service.LYRIA_MODEL_VERSION,
+        tts_model=GenerationModelEnum.GEMINI_3_1_FLASH_TTS_PREVIEW.value,
+        agent_engine_id=_extract_short_engine_id(
+            config_service.AGENT_ENGINE_RESOURCE_NAME
+        ),
+    )
 
 
 @router.get("/sessions", response_model=List[SessionResponseDto])

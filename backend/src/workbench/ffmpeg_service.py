@@ -751,13 +751,17 @@ class FFmpegService:
                 "-threads",
                 "1",
                 "-preset",
-                "ultrafast",
+                "veryfast",
                 "-c:v",
                 "libx264",
+                "-crf",
+                "18",
                 "-pix_fmt",
                 "yuv420p",
                 "-c:a",
                 "aac",
+                "-movflags",
+                "+faststart",
                 output_path,
             ]
         )
