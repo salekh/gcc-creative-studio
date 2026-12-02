@@ -380,7 +380,12 @@ class GeminiService:
         retry=retry_if_exception(is_transient_or_quota),
         reraise=True,
     )
-    def generate_text(self, prompt: str, model_id: str | None = None) -> str:
+    def generate_text(
+        self,
+        prompt: str,
+        model_id: str | None = None,
+        thinking_level: str | None = None,
+    ) -> str:
         """Generates plain text from a prompt using Gemini.
 
         General-purpose method for simple text-in, text-out.
@@ -388,6 +393,7 @@ class GeminiService:
         Args:
             prompt: The text prompt to send to the model.
             model_id: Optional. Gemini model ID to use, overriding default.
+            thinking_level: Optional thinking level (e.g., 'HIGH', 'XHIGH').
 
         Returns:
             A string containing the generated text from the model.
@@ -406,14 +412,17 @@ class GeminiService:
         logger.info(
             "Sending text generation request to model: %s", target_model
         )
+        config_kwargs: dict[str, Any] = {"response_mime_type": "text/plain"}
+        if thinking_level:
+            config_kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_level=thinking_level.strip().upper()
+            )
         try:
             response = self.client.models.generate_content(
                 model=target_model,
                 contents=prompt,
                 # Configure for a simple text response without a schema
-                config=types.GenerateContentConfig(
-                    response_mime_type="text/plain"
-                ),
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             logger.info("Successfully received text response from Gemini.")
             # Strip any leading/trailing whitespace from the response

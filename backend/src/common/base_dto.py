@@ -82,6 +82,7 @@ class GenerationModelEnum(str, Enum):
     GEMINI_3_1_FLASH_LITE = "gemini-3.1-flash-lite"
     GEMINI_4_ARGON = "gemini-4-argon"
     GEMINI_4_HYDROGEN = "gemini-4-hydrogen"
+    GEMINI_4_NEON = "gemini-4-neon"
 
     # Video-Specific Models
     GEMINI_OMNI = "gemini-omni-generate-preview"
@@ -149,7 +150,12 @@ class GenerationModelEnum(str, Enum):
     @property
     def requires_global_endpoint(self) -> bool:
         """Returns True if Vertex AI serves this model only on the global endpoint."""
-        return self in (GenerationModelEnum.GEMINI_NANO_BANANA_2_1,)
+        return self in (
+            GenerationModelEnum.GEMINI_NANO_BANANA_2_1,
+            GenerationModelEnum.GEMINI_4_ARGON,
+            GenerationModelEnum.GEMINI_4_HYDROGEN,
+            GenerationModelEnum.GEMINI_4_NEON,
+        )
 
     @property
     def default_image_resolution(self) -> Literal["1K", "2K", "4K"]:

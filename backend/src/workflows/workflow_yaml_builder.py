@@ -730,6 +730,9 @@ def _call_steps(
     ``current_step`` with that key for the failure callback.
     """
     step_id = step.step_id
+    settings_dump = _dump_model(step.settings)
+    if settings_dump.get("thinking_level") is None:
+        settings_dump.pop("thinking_level", None)
     body: dict[str, Any] = {
         "run_id": "${run_id}",
         "step_id": step_id,
@@ -741,7 +744,7 @@ def _call_steps(
             for name, value in _dump_model(step.inputs).items()
             if not (_is_generate_video(step) and name == "input_audio")
         },
-        "config": _dump_model(step.settings),
+        "config": settings_dump,
     }
     steps: list[dict[str, Any]] = []
     if loop_id is None:

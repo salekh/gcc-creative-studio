@@ -749,6 +749,12 @@ class WorkflowsExecutorService:
         # If structured output (response_schema) is ever added here, check the
         # model supports combining it with the google_search tool first.
         tools = self._text_tools(request.config)
+        thinking_level = getattr(request.config, "thinking_level", None)
+        thinking_config = (
+            types.ThinkingConfig(thinking_level=thinking_level)
+            if isinstance(thinking_level, str) and thinking_level
+            else None
+        )
         generate_content_config = types.GenerateContentConfig(
             temperature=request.config.temperature,
             top_p=0.95,
@@ -772,6 +778,7 @@ class WorkflowsExecutorService:
                 ),
             ],
             tools=tools,
+            thinking_config=thinking_config,
         )
 
         contents = []
@@ -826,7 +833,26 @@ class WorkflowsExecutorService:
         blocked_reason = None
         # Note: The original code used a stream but returned the full text at
         # the end. Keeping this behavior for now.
-        for chunk in self.genai_client.models.generate_content_stream(
+        client_to_use = self.genai_client
+        try:
+            model_enum = GenerationModelEnum(model)
+        except ValueError:
+            model_enum = None
+        if model_enum and model_enum.requires_global_endpoint:
+            client_location = getattr(
+                getattr(client_to_use, "_api_client", None),
+                "location",
+                None,
+            )
+            if isinstance(client_location, str) and client_location != "global":
+                logger.info(
+                    "Routing %s from location '%s' to global endpoint.",
+                    model,
+                    client_location,
+                )
+                client_to_use = GenAIModelSetup.get_global_client()
+
+        for chunk in client_to_use.models.generate_content_stream(
             model=model,
             contents=contents,
             config=config,

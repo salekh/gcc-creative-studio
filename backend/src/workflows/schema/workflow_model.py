@@ -186,12 +186,23 @@ class GenerateTextSettings(BaseModel):
     model: str
     temperature: float
     google_search: bool = False
+    thinking_level: (
+        Literal["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"] | None
+    ) = None
 
     @field_validator("model", mode="before")
     @classmethod
     def normalize_model(cls, value: Any) -> Any:
         if isinstance(value, (str, Enum)):
             return normalize_retired_text_model(value)
+        return value
+
+    @field_validator("thinking_level", mode="before")
+    @classmethod
+    def normalize_thinking_level(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip().upper()
+            return stripped or None
         return value
 
 

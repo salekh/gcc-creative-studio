@@ -351,6 +351,20 @@ export const MODEL_CONFIGS: GenerationModelConfig[] = [
       supportedDurations: [],
     },
   },
+  {
+    value: 'gemini-4-neon',
+    viewValue: 'Gemini 4 Neon',
+    type: 'TEXT',
+    icon: 'gemini-spark-icon',
+    isSvg: true,
+    capabilities: {
+      supportedModes: ['Multimodal to text'],
+      maxReferenceImages: 10,
+      supportedAspectRatios: [],
+      supportedResolutions: [],
+      supportedDurations: [],
+    },
+  },
   // --- Video Models ---
   {
     value: 'gemini-omni-1.2-flash',
