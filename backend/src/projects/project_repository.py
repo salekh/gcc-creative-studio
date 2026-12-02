@@ -66,6 +66,44 @@ class StoryboardRepository(BaseRepository[Storyboard, StoryboardResponse]):
         await self.db.commit()
         return await self.get_by_id_with_details(item_id)
 
+    async def get_by_id(
+        self,
+        item_id: int,
+        include_deleted: bool = False,
+    ) -> StoryboardResponse | None:
+        """Overrides BaseRepository.get_by_id to eager-load scenes and timeline.
+
+        Prevents async SQLAlchemy MissingGreenlet errors when validating
+        StoryboardResponse (which reads ``scenes`` and ``timeline_id``).
+        """
+        query = (
+            select(self.model)
+            .where(self.model.id == item_id)
+            .options(
+                selectinload(self.model.scenes),
+                selectinload(self.model.timeline),
+            )
+            .execution_options(include_deleted=include_deleted)
+        )
+        result = await self.db.execute(query)
+        item = result.scalar_one_or_none()
+        if not item:
+            return None
+        return self.schema.model_validate(item)
+
+    async def get_ownership_info(
+        self, storyboard_id: int
+    ) -> tuple[int, int] | None:
+        """Returns ``(user_id, workspace_id)`` via a scalar query with no ORM lazy loads."""
+        query = select(self.model.user_id, self.model.workspace_id).where(
+            self.model.id == storyboard_id
+        )
+        result = await self.db.execute(query)
+        row = result.one_or_none()
+        if row is None:
+            return None
+        return (row[0], row[1])
+
     async def get_by_id_with_details(
         self, storyboard_id: int
     ) -> StoryboardResponse | None:

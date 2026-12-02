@@ -51,11 +51,12 @@ async def _authorize_storyboard(
 ) -> None:
     if storyboard_id is None:
         return
-    storyboard = await storyboard_repo.get_by_id(int(storyboard_id))
-    if not storyboard:
+    ownership = await storyboard_repo.get_ownership_info(int(storyboard_id))
+    if ownership is None:
         raise HTTPException(status_code=404, detail="Storyboard not found")
+    owner_user_id, _ = ownership
     is_admin = UserRoleEnum.ADMIN in current_user.roles
-    if not is_admin and storyboard.user_id != current_user.id:
+    if not is_admin and owner_user_id != current_user.id:
         raise HTTPException(
             status_code=403,
             detail="Not authorized to access this storyboard timeline",

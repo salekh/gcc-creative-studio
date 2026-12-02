@@ -309,6 +309,27 @@ class TimelineRepository(BaseRepository[Timeline, TimelineResponse]):
             )
             db_timeline.audio_clips.append(db_ac)
 
+    async def get_by_id(
+        self,
+        item_id: int,
+        include_deleted: bool = False,
+    ) -> TimelineResponse | None:
+        """Overrides BaseRepository.get_by_id to eager-load clips and map via _model_to_dto."""
+        query = (
+            select(self.model)
+            .where(self.model.id == item_id)
+            .options(
+                selectinload(self.model.video_clips),
+                selectinload(self.model.audio_clips),
+            )
+            .execution_options(include_deleted=include_deleted)
+        )
+        result = await self.db.execute(query)
+        item = result.scalar_one_or_none()
+        if not item:
+            return None
+        return self._model_to_dto(item)
+
     async def get_by_id_with_details(
         self, timeline_id: int
     ) -> TimelineResponse | None:

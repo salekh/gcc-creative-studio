@@ -451,3 +451,173 @@ async def test_agent_service_chat_rejects_foreign_user_session_without_workspace
     with pytest.raises(HTTPException) as exc:
         await svc.chat(_user(1), "1", payload, MagicMock())
     assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_storyboard_and_timeline_repo_no_missing_greenlet_async_session():
+    """#65: StoryboardRepository/TimelineRepository lookups never raise MissingGreenlet."""
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
+    )
+    from src.projects.project_repository import StoryboardRepository
+    from src.projects.schema.project_model import Scene, Storyboard
+    from src.workbench.dto.workbench_dto import TimelineResponse
+    from src.workbench.repository.timeline_repository import TimelineRepository
+    from src.workbench.schema.timeline_model import (
+        AudioClip as AudioClipModel,
+        Timeline,
+        VideoClip as VideoClipModel,
+    )
+    from src.workbench.workbench_controller import _authorize_storyboard
+    from src.workbench.workbench_service import WorkbenchService
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    tables = [
+        Storyboard.__table__,
+        Scene.__table__,
+        Timeline.__table__,
+        VideoClipModel.__table__,
+        AudioClipModel.__table__,
+    ]
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(
+                lambda sync_conn: Storyboard.metadata.create_all(
+                    sync_conn, tables=tables
+                )
+            )
+
+        session_factory = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        async with session_factory() as seed_session:
+            sb = Storyboard(user_id=42, workspace_id=7, session_id="sess-1")
+            seed_session.add(sb)
+            await seed_session.flush()
+            sb_id = sb.id
+
+            seed_session.add(Scene(storyboard_id=sb_id, order=0, topic="intro"))
+            tl = Timeline(
+                storyboard_id=sb_id,
+                workspace_id=None,
+                title="Live Cut",
+            )
+            seed_session.add(tl)
+            await seed_session.flush()
+            tl_id = tl.id
+
+            seed_session.add(
+                VideoClipModel(
+                    timeline_id=tl_id, clip_index=0, media_item_id=101
+                )
+            )
+            seed_session.add(
+                AudioClipModel(
+                    timeline_id=tl_id,
+                    clip_index=0,
+                    placement_video_clip_index=0,
+                    media_item_id=202,
+                )
+            )
+            await seed_session.commit()
+
+        # Fresh AsyncSession ensures empty identity map (any lazy load raises MissingGreenlet).
+        async with session_factory() as session:
+            sb_repo = StoryboardRepository(session)
+            assert await sb_repo.get_ownership_info(sb_id) == (42, 7)
+            assert await sb_repo.get_ownership_info(99999) is None
+
+            sb_dto = await sb_repo.get_by_id(sb_id)
+            assert sb_dto is not None
+            assert sb_dto.user_id == 42
+            assert sb_dto.workspace_id == 7
+            assert len(sb_dto.scenes) == 1
+            assert sb_dto.timeline_id == tl_id
+
+            await _authorize_storyboard(sb_id, _user(42), sb_repo)
+            await _authorize_storyboard(
+                sb_id, _user(99, [UserRoleEnum.ADMIN]), sb_repo
+            )
+            with pytest.raises(HTTPException) as exc_403:
+                await _authorize_storyboard(sb_id, _user(99), sb_repo)
+            assert exc_403.value.status_code == 403
+
+            with pytest.raises(HTTPException) as exc_404:
+                await _authorize_storyboard(99999, _user(42), sb_repo)
+            assert exc_404.value.status_code == 404
+
+            tl_repo = TimelineRepository(session)
+            tl_dto = await tl_repo.get_by_id(tl_id)
+            assert tl_dto is not None
+            assert len(tl_dto.video_clips) == 1
+            assert len(tl_dto.audio_clips) == 1
+            # NULL timelines.workspace_id falls back to str(storyboard_id) in _model_to_dto.
+            assert tl_dto.workspace_id == str(sb_id)
+
+            svc = object.__new__(WorkbenchService)
+            svc.timeline_repo = tl_repo
+            resolved_ws = await svc._resolve_timeline_workspace_id(tl_dto)
+            assert resolved_ws == 7
+
+            standalone = TimelineResponse(
+                timeline_id="2",
+                storyboard_id=None,
+                workspace_id="15",
+                title="Standalone",
+            )
+            assert await svc._resolve_timeline_workspace_id(standalone) == 15
+    finally:
+        await engine.dispose()
+
+
+def test_all_repositories_with_lazy_schema_fields_override_get_by_id():
+    """#65: Every BaseRepositoryMixin subclass exposing lazy relationships overrides get_by_id."""
+    import importlib
+    import inspect
+    from pathlib import Path
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy.orm import RelationshipProperty
+    from src.common.base_repository import BaseRepositoryMixin
+
+    src_root = Path(__file__).resolve().parents[1] / "src"
+    for p in sorted(src_root.rglob("*repository*.py")):
+        rel = p.relative_to(src_root.parent).with_suffix("")
+        importlib.import_module(".".join(rel.parts))
+
+    def _subclasses(cls):
+        out = set()
+        for sub in cls.__subclasses__():
+            out.add(sub)
+            out.update(_subclasses(sub))
+        return out
+
+    unsafe: list[str] = []
+    for cls in _subclasses(BaseRepositoryMixin):
+        if cls.__name__ in ("BaseRepository", "BaseStringRepository"):
+            continue
+        inst = cls(db=None)
+        mapper = sa_inspect(inst.model)
+        lazy_rels = {
+            prop.key
+            for prop in mapper.iterate_properties
+            if isinstance(prop, RelationshipProperty)
+            and prop.lazy in ("select", True, "raise", "raise_on_sql")
+        }
+        model_props = {
+            name
+            for name, _ in inspect.getmembers(
+                inst.model, lambda o: isinstance(o, property)
+            )
+        }
+        schema_names = set(inst.schema.model_fields.keys()) | {
+            f.alias for f in inst.schema.model_fields.values() if f.alias
+        }
+        touches_lazy = bool(schema_names & lazy_rels) or (
+            bool(lazy_rels) and bool(schema_names & model_props)
+        )
+        if touches_lazy and "get_by_id" not in cls.__dict__:
+            unsafe.append(cls.__name__)
+
+    assert unsafe == [], f"Repositories missing eager get_by_id: {unsafe}"

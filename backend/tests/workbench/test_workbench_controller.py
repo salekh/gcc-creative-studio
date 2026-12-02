@@ -58,6 +58,7 @@ def fixture_mock_storyboard_repo():
     sb.user_id = 1
     sb.workspace_id = 1
     repo.get_by_id.return_value = sb
+    repo.get_ownership_info.return_value = (1, 1)
     return repo
 
 

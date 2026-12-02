@@ -51,6 +51,15 @@ resource "google_storage_bucket_iam_member" "object_creator_binding" {
   member = "serviceAccount:${google_service_account.bucket_reader_sa.email}"
 }
 
+# Bucket-scoped read access for the dedicated AI Agent SA so Agent Engine
+# tools (e.g. stitch_final_video probing audio/music clip durations) can read
+# generated media without project-wide Storage permissions.
+resource "google_storage_bucket_iam_member" "agent_sa_object_viewer" {
+  bucket = google_storage_bucket.genmedia.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${module.compute.agent_service_account_email}"
+}
+
 # --- Secret Manager ---
 locals {
   all_secrets = toset(concat(tolist(var.application_secrets), tolist(var.frontend_secrets)))

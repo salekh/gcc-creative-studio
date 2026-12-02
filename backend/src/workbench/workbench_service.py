@@ -242,40 +242,48 @@ class WorkbenchService:
     async def _resolve_timeline_workspace_id(
         self, timeline: TimelineResponse, storyboard_id: int | None = None
     ) -> int | None:
-        """Resolves workspace_id for a timeline from its attribute or storyboard.
+        """Resolves workspace_id for a timeline from its storyboard or attribute.
 
-        Standalone timelines with neither workspace_id nor storyboard_id return
-        None (soft-delete filtering still applies in _enrich_timeline).
+        Prefers the authoritative scalar ``storyboards.workspace_id`` lookup
+        whenever ``storyboard_id`` is present and an ``AsyncSession`` is
+        available (avoiding ``_model_to_dto``'s fallback string
+        ``str(storyboard_id or 1)`` when ``timelines.workspace_id`` is NULL).
+        Standalone timelines with neither storyboard_id nor numeric workspace_id
+        return None (soft-delete filtering still applies in _enrich_timeline).
         """
-        direct_ws = getattr(timeline, "workspace_id", None)
-        if isinstance(direct_ws, int):
-            return direct_ws
-
         sb_id = storyboard_id
         if sb_id is None:
             sb_id = getattr(timeline, "storyboard_id", None)
-        if sb_id is None:
-            return None
 
         db = getattr(self.timeline_repo, "db", None)
-        if db is None:
-            return None
-        try:
-            from sqlalchemy.ext.asyncio import AsyncSession
-            from src.projects.project_repository import StoryboardRepository
+        if sb_id is not None and db is not None:
+            try:
+                from sqlalchemy.ext.asyncio import AsyncSession
+                from src.projects.project_repository import StoryboardRepository
 
-            if not isinstance(db, AsyncSession):
-                return None
-            sb = await StoryboardRepository(db).get_by_id(int(sb_id))
-            sb_ws = getattr(sb, "workspace_id", None) if sb else None
-            return sb_ws if isinstance(sb_ws, int) else None
-        except Exception as e:
-            logger.warning(
-                "Failed to resolve workspace_id for storyboard %s: %s",
-                sb_id,
-                e,
-            )
-            return None
+                if isinstance(db, AsyncSession):
+                    ownership = await StoryboardRepository(
+                        db
+                    ).get_ownership_info(int(sb_id))
+                    if (
+                        ownership is not None
+                        and isinstance(ownership[1], int)
+                        and not isinstance(ownership[1], bool)
+                    ):
+                        return ownership[1]
+            except Exception as e:
+                logger.warning(
+                    "Failed to resolve workspace_id for storyboard %s: %s",
+                    sb_id,
+                    e,
+                )
+
+        direct_ws = getattr(timeline, "workspace_id", None)
+        if isinstance(direct_ws, int) and not isinstance(direct_ws, bool):
+            return direct_ws
+        if isinstance(direct_ws, str) and direct_ws.isdigit():
+            return int(direct_ws)
+        return None
 
     async def _enrich_timeline(
         self, timeline: TimelineResponse, workspace_id: int | None = None
