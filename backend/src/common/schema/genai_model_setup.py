@@ -217,6 +217,7 @@ class GenAIModelSetup:
                 location="global",
                 http_options={
                     "base_url": "https://aiplatform.googleapis.com",
+                    "timeout": 600000,
                     "headers": {
                         "user-agent": f"{user_agent_prefix}/{VERSION} (+https://github.com/GoogleCloudPlatform/gcc-creative-studio)"
                     },

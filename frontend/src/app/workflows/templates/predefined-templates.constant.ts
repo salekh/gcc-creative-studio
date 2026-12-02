@@ -504,7 +504,7 @@ export const PREDEFINED_WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
           end_frame: null,
         },
         settings: {
-          model: 'gemini-omni-1.1-flash-preview',
+          model: 'gemini-omni-1.2-flash',
           brand_guidelines: false,
           aspect_ratio: '16:9',
           duration_seconds: 4,

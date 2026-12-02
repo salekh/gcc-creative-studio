@@ -965,3 +965,81 @@ def test_asset_and_style_pairs_count_toward_reference_image_cap():
             ],
         )
     assert "supports up to 5 reference images" in str(exc_info.value)
+
+
+def test_create_veo_dto_defaults_to_omni_1_2_flash():
+    dto = CreateVeoDto(prompt="Calm sea ripples at dawn", workspace_id=1)
+    assert dto.generation_model is GenerationModelEnum.GEMINI_OMNI_1_2_FLASH
+    assert dto.resolution == "1K"
+    assert dto.duration_seconds == 8
+    assert dto.aspect_ratio.value == "16:9"
+
+
+@pytest.mark.parametrize("seconds", [3, 4, 5, 8, 10, 12, 15])
+def test_omni_1_2_flash_accepts_3s_to_15s_unconstrained(seconds):
+    dto = CreateVeoDto(
+        prompt="Izumi scene clip",
+        workspace_id=1,
+        duration_seconds=seconds,
+    )
+    assert dto.generation_model is GenerationModelEnum.GEMINI_OMNI_1_2_FLASH
+    assert dto.duration_seconds == seconds
+
+
+def test_omni_1_2_flash_rejects_under_3s_and_non_1k_resolution():
+    with pytest.raises(ValidationError, match="minimum duration of 3s"):
+        CreateVeoDto(
+            prompt="Too short",
+            workspace_id=1,
+            duration_seconds=2,
+        )
+
+    for bad_res in ("2K", "4K"):
+        with pytest.raises(
+            ValidationError, match="does not support resolution"
+        ):
+            CreateVeoDto(
+                prompt="Unsupported Omni resolution",
+                workspace_id=1,
+                resolution=bad_res,
+            )
+
+
+def test_video_defaults_aligned_across_config_workflow_omni_client_and_frontend():
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from src.common.schema.genai_model_setup import GenAIModelSetup
+    from src.config.config_service import ConfigService
+    from src.workflows.schema.workflow_model import GenerateVideoSettings
+
+    cfg = ConfigService(_env_file=None, PROJECT_ID="test-proj")
+    assert cfg.VEO_MODEL_ID == "gemini-omni-1.2-flash"
+    assert GenerateVideoSettings().model == "gemini-omni-1.2-flash"
+
+    with patch(
+        "src.common.schema.genai_model_setup.Client",
+        side_effect=lambda **kwargs: SimpleNamespace(**kwargs),
+    ):
+        omni_client = GenAIModelSetup._create_omni_client(is_agent=True)
+    assert omni_client.location == "global"
+    assert (
+        omni_client.http_options["base_url"]
+        == "https://aiplatform.googleapis.com"
+    )
+    assert omni_client.http_options["timeout"] == 600000
+
+    repo_root = Path(__file__).resolve().parents[3]
+    step_cfg = (
+        repo_root
+        / "frontend"
+        / "src"
+        / "app"
+        / "workflows"
+        / "workflow-editor"
+        / "step-components"
+        / "step-configs"
+        / "generate-video-step.config.ts"
+    ).read_text(encoding="utf-8")
+    assert "defaultValue: 'gemini-omni-1.2-flash'" in step_cfg

@@ -214,7 +214,7 @@ class GenerateVideoInputs(BaseModel):
 
 
 class GenerateVideoSettings(BaseModel):
-    model: str
+    model: str = "gemini-omni-1.2-flash"
     brand_guidelines: bool = False
     aspect_ratio: str = "16:9"
     duration_seconds: int = 8

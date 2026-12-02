@@ -72,8 +72,8 @@ class ConfigService(BaseSettings):
     DB_HOST: str = "localhost"
     DB_PORT: str = "5432"
 
-    # --- Veo ---
-    VEO_MODEL_ID: str = "veo-3.1-generate-001"
+    # --- Veo / Video ---
+    VEO_MODEL_ID: str = "gemini-omni-1.2-flash"
 
     # --- VTO ---
     VTO_MODEL_ID: str = "virtual-try-on-001"

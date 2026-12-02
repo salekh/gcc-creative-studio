@@ -79,7 +79,7 @@ export const GENERATE_VIDEO_STEP_CONFIG: StepConfig = {
       label: 'Model',
       type: 'select',
       options: model_options,
-      defaultValue: 'veo-3.1-generate-001',
+      defaultValue: 'gemini-omni-1.2-flash',
     },
     {
       name: 'input_mode',

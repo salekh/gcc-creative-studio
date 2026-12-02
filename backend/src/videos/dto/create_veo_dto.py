@@ -104,8 +104,8 @@ class CreateVeoDto(BaseDto):
     )
 
     generation_model: GenerationModelEnum = Field(
-        default=GenerationModelEnum.VEO_3_1_GENERATE_001,
-        description="Model used for image generation.",
+        default=GenerationModelEnum.GEMINI_OMNI_1_2_FLASH,
+        description="Model used for video generation.",
     )
     aspect_ratio: AspectRatioEnum = Field(
         default=AspectRatioEnum.RATIO_16_9,
