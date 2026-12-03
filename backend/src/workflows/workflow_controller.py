@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
+
 from fastapi import (
     APIRouter,
     Body,
@@ -59,6 +61,8 @@ from src.workflows.workflow_service import (
     WorkflowService,
 )
 from src.workflows_executor.step_errors import StepError
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/workflows",
@@ -236,10 +240,15 @@ async def update_workflow(
 
 @router.get("/{workflow_id}", response_model=WorkflowModel)
 async def get_workflow(
-    workflow_id,
+    workflow_id: str,
     current_user: UserModel = Depends(get_current_user),
     workflow_service: WorkflowService = Depends(),
 ):
+    if not workflow_id or any(c in workflow_id for c in ("\x00", "\n", "\r")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid workflow_id.",
+        )
     try:
         workflow = await workflow_service.get_workflow(
             current_user.id, workflow_id
@@ -247,9 +256,12 @@ async def get_workflow(
         if workflow:
             return workflow
         return Response(status_code=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error retrieving workflow %s", workflow_id)
         return Response(
-            content=str(e),
+            content="Internal server error",
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 

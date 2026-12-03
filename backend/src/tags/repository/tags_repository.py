@@ -176,8 +176,10 @@ class TagsRepository(BaseRepository[Tag, TagModel]):
         item_ids: list[int],
         workspace_id: int,
         item_type: str,
+        *,
+        owner_user_id: int | None = None,
     ) -> set[int]:
-        """Returns the subset of item_ids belonging to workspace_id (non-deleted)."""
+        """Returns the subset of item_ids belonging to workspace_id (and optionally owner_user_id)."""
         if not item_ids:
             return set()
         if item_type == "media_item":
@@ -188,6 +190,8 @@ class TagsRepository(BaseRepository[Tag, TagModel]):
                 MediaItem.workspace_id == workspace_id,
                 MediaItem.deleted_at.is_(None),
             )
+            if owner_user_id is not None:
+                stmt = stmt.where(MediaItem.user_id == owner_user_id)
         elif item_type == "source_asset":
             from src.source_assets.schema.source_asset_model import SourceAsset
 
@@ -196,6 +200,8 @@ class TagsRepository(BaseRepository[Tag, TagModel]):
                 SourceAsset.workspace_id == workspace_id,
                 SourceAsset.deleted_at.is_(None),
             )
+            if owner_user_id is not None:
+                stmt = stmt.where(SourceAsset.user_id == owner_user_id)
         else:
             return set()
         result = await self.db.execute(stmt)

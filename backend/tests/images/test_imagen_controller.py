@@ -312,7 +312,7 @@ def test_upscale_image_api_success(client, mock_service):
     )
     mock_service.upscale_image.return_value = mock_result
 
-    payload = {"user_image": "gs://b/i.png", "upscale_factor": "x2"}
+    payload = {"user_image": "iVBORw0KGgo=", "upscale_factor": "x2"}
 
     response = client.post("/api/images/upscale-image", json=payload)
 
@@ -402,7 +402,7 @@ def test_upscale_image_api_http_exception(client, mock_service):
         detail="Upscale Failed",
     )
 
-    payload = {"user_image": "gs://b/i.png", "upscale_factor": "x2"}
+    payload = {"user_image": "iVBORw0KGgo=", "upscale_factor": "x2"}
 
     response = client.post("/api/images/upscale-image", json=payload)
 
@@ -436,13 +436,13 @@ def test_generate_images_vto_general_exception(client, mock_service):
 
 def test_upscale_image_api_value_error(client, mock_service):
     mock_service.upscale_image.side_effect = ValueError("Upscale Invalid")
-    payload = {"user_image": "gs://b/i.png", "upscale_factor": "x2"}
+    payload = {"user_image": "iVBORw0KGgo=", "upscale_factor": "x2"}
     response = client.post("/api/images/upscale-image", json=payload)
     assert response.status_code == 400
 
 
 def test_upscale_image_api_general_exception(client, mock_service):
     mock_service.upscale_image.side_effect = Exception("Upscale Crash")
-    payload = {"user_image": "gs://b/i.png", "upscale_factor": "x2"}
+    payload = {"user_image": "iVBORw0KGgo=", "upscale_factor": "x2"}
     response = client.post("/api/images/upscale-image", json=payload)
     assert response.status_code == 500

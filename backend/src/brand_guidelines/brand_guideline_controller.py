@@ -64,12 +64,20 @@ async def generate_upload_url(
     """
     # If a workspace ID is provided, ensure the user has access to it.
     # Global uploads (workspace_id=None) are restricted to system admins.
+    is_admin = UserRoleEnum.ADMIN in current_user.roles
     if request_dto.workspace_id:
-        await workspace_auth.authorize(
+        workspace = await workspace_auth.authorize(
             workspace_id=request_dto.workspace_id,
             user=current_user,
         )
-    elif UserRoleEnum.ADMIN not in current_user.roles:
+        if not is_admin and (
+            workspace is None or workspace.owner_id != current_user.id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the workspace owner or a system admin can upload brand guidelines.",
+            )
+    elif not is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only a system admin can upload global brand guidelines.",

@@ -19,6 +19,7 @@ import asyncio
 import gc
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -28,6 +29,23 @@ from typing import Callable
 from src.workbench.dto.workbench_dto import VideoClip, VideoTimeline
 
 logger = logging.getLogger(__name__)
+
+MAX_CLIP_DURATION_SECONDS = 600.0
+FFPROBE_TIMEOUT_SECONDS = 30
+FFMPEG_CLIP_TIMEOUT_SECONDS = 120
+FFMPEG_STITCH_TIMEOUT_SECONDS = 600
+
+
+def _clamp_duration(duration: float | None, default: float = 4.0) -> float:
+    """Clamps a clip duration to a safe finite range ``(0.1, MAX_CLIP_DURATION_SECONDS]``."""
+    try:
+        val = float(duration) if duration is not None else default
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(val) or val <= 0:
+        return default
+    return min(val, MAX_CLIP_DURATION_SECONDS)
+
 
 TRANSITION_MAP = {
     "fade": "fade",
@@ -46,6 +64,8 @@ class FFmpegService:
         """Runs ffprobe on a media file and returns parsed JSON metadata."""
         cmd = [
             "ffprobe",
+            "-protocol_whitelist",
+            "file",
             "-v",
             "quiet",
             "-print_format",
@@ -59,6 +79,7 @@ class FFmpegService:
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+            timeout=FFPROBE_TIMEOUT_SECONDS,
         )
         if process.returncode != 0:
             raise RuntimeError(f"ffprobe failed: {process.stderr.decode()}")
@@ -247,6 +268,7 @@ class FFmpegService:
         self, temp_dir: str, index: int, duration: float
     ) -> str:
         output_path = os.path.join(temp_dir, f"silent_audio_{index}.wav")
+        safe_duration = _clamp_duration(duration, default=1.0)
         cmd = [
             "ffmpeg",
             "-y",
@@ -255,11 +277,15 @@ class FFmpegService:
             "-i",
             "anullsrc=r=44100:cl=stereo",
             "-t",
-            str(duration if duration > 0 else 1.0),
+            str(safe_duration),
             output_path,
         ]
         subprocess.run(
-            cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=FFMPEG_CLIP_TIMEOUT_SECONDS,
         )
         return output_path
 
@@ -352,10 +378,13 @@ class FFmpegService:
         height: int,
     ) -> str:
         placeholder_path = os.path.join(temp_dir, f"placeholder_{index}.mp4")
-        duration = (
-            clip.trim.duration_seconds
-            if (clip.trim and clip.trim.duration_seconds)
-            else 4.0
+        duration = _clamp_duration(
+            (
+                clip.trim.duration_seconds
+                if (clip.trim and clip.trim.duration_seconds)
+                else 4.0
+            ),
+            default=4.0,
         )
         cmd = [
             "ffmpeg",
@@ -371,7 +400,11 @@ class FFmpegService:
             placeholder_path,
         ]
         subprocess.run(
-            cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=FFMPEG_CLIP_TIMEOUT_SECONDS,
         )
         return placeholder_path
 
@@ -386,14 +419,19 @@ class FFmpegService:
         fps: float,
     ) -> str:
         output_path = os.path.join(temp_dir, f"static_video_{index}.mp4")
-        duration = (
-            clip.trim.duration_seconds
-            if (clip.trim and clip.trim.duration_seconds)
-            else 4.0
+        duration = _clamp_duration(
+            (
+                clip.trim.duration_seconds
+                if (clip.trim and clip.trim.duration_seconds)
+                else 4.0
+            ),
+            default=4.0,
         )
         cmd = [
             "ffmpeg",
             "-y",
+            "-protocol_whitelist",
+            "file",
             "-loop",
             "1",
             "-i",
@@ -415,7 +453,11 @@ class FFmpegService:
             output_path,
         ]
         subprocess.run(
-            cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=FFMPEG_CLIP_TIMEOUT_SECONDS,
         )
         return output_path
 
@@ -736,6 +778,8 @@ class FFmpegService:
         ffmpeg_command = [
             "ffmpeg",
             "-y",
+            "-protocol_whitelist",
+            "file",
             *video_input_params,
             *audio_input_params,
         ]
@@ -771,6 +815,7 @@ class FFmpegService:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             check=False,
+            timeout=FFMPEG_STITCH_TIMEOUT_SECONDS,
         )
         if process.returncode != 0:
             logger.error("FFmpeg failed: %s", process.stderr.decode())

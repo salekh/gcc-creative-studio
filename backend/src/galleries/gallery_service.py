@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import asyncio
+import datetime
 import logging
 import mimetypes
 import tempfile
@@ -106,12 +107,25 @@ class GalleryService:
     async def _enrich_source_asset_link(
         self,
         link: SourceAssetLink,
+        *,
+        workspace_id: int | None = None,
     ) -> SourceAssetLinkResponse | None:
         """Fetches the source asset document and generates a presigned URL for it."""
         asset_doc = await self.source_asset_repo.get_by_id(link.asset_id)
 
         if not asset_doc:
             return None
+        if isinstance(
+            getattr(asset_doc, "deleted_at", None), datetime.datetime
+        ):
+            return None
+        if workspace_id is not None:
+            is_system = (
+                str(getattr(asset_doc, "scope", "")).lower().endswith("system")
+            )
+            asset_ws = getattr(asset_doc, "workspace_id", None)
+            if not is_system and asset_ws != workspace_id:
+                return None
 
         is_youtube = False
         if (
@@ -173,6 +187,8 @@ class GalleryService:
     async def _enrich_source_media_item_link(
         self,
         link: SourceMediaItemLink,
+        *,
+        workspace_id: int | None = None,
     ) -> SourceMediaItemLinkResponse | None:
         """Fetches the parent MediaItem document and generates a presigned URL
         for the specific image that was used as input.
@@ -180,6 +196,13 @@ class GalleryService:
         parent_item = await self.media_repo.get_by_id(link.media_item_id)
         if (
             not parent_item
+            or isinstance(
+                getattr(parent_item, "deleted_at", None), datetime.datetime
+            )
+            or (
+                workspace_id is not None
+                and getattr(parent_item, "workspace_id", None) != workspace_id
+            )
             or not parent_item.gcs_uris
             or not (0 <= link.media_index < len(parent_item.gcs_uris))
         ):
@@ -262,7 +285,9 @@ class GalleryService:
         source_asset_tasks = []
         if item.source_assets:
             source_asset_tasks = [
-                self._enrich_source_asset_link(link)
+                self._enrich_source_asset_link(
+                    link, workspace_id=item.workspace_id
+                )
                 for link in item.source_assets
             ]
 
@@ -270,7 +295,9 @@ class GalleryService:
         source_media_item_tasks = []
         if item.source_media_items:
             source_media_item_tasks = [
-                self._enrich_source_media_item_link(link)
+                self._enrich_source_media_item_link(
+                    link, workspace_id=item.workspace_id
+                )
                 for link in item.source_media_items
             ]
 
@@ -378,6 +405,7 @@ class GalleryService:
         # If the user is not an admin, force the search to only show completed items
         if not is_admin:
             search_dto.status = JobStatusEnum.COMPLETED
+            search_dto.include_deleted = False
 
         # If searching within a specific folder, validate the folder exists and belongs to this workspace
         if search_dto.folder_id is not None:
@@ -720,6 +748,11 @@ class GalleryService:
         if folder_ids:
             folders = await self.folder_repo.get_folders_by_ids(folder_ids)
             folder_map = {f.id: f for f in folders}
+            for f in folders:
+                await self.workspace_auth.authorize(
+                    workspace_id=f.workspace_id,
+                    user=current_user,
+                )
 
         if folder_ids and bulk_copy_dto.conflict_strategy is None:
             existing_map = await self.folder_repo.get_existing_folders_map(
@@ -911,14 +944,22 @@ class GalleryService:
                     workspace_id=f.workspace_id,
                     user=current_user,
                 )
-                if not is_admin and getattr(f, "user_id", None) not in (
-                    None,
-                    current_user.id,
-                ):
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="You do not have permission to move this folder.",
+                if not is_admin:
+                    if getattr(f, "user_id", None) != current_user.id:
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="You do not have permission to move this folder.",
+                        )
+                    has_foreign = (
+                        await self.folder_repo.subtree_has_foreign_content(
+                            f.id, current_user.id
+                        )
                     )
+                    if has_foreign is True:
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Cannot move folder containing items owned by other users.",
+                        )
 
         if folder_ids and bulk_move_dto.conflict_strategy is None:
             existing_map = await self.folder_repo.get_existing_folders_map(

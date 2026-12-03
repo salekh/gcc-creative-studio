@@ -1014,7 +1014,11 @@ async def test_update_session_character_without_headshot_is_400():
     with patch("vertexai.Client"):
         service = _character_service()
         service._sessions_get = AsyncMock(
-            return_value={"id": "s1", "session_state": {"parameters": {"a": 1}}}
+            return_value={
+                "id": "s1",
+                "user_id": "1",
+                "session_state": {"parameters": {"a": 1}},
+            }
         )
         with pytest.raises(HTTPException) as exc_info:
             await service.update_session_character(

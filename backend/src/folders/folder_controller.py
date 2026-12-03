@@ -62,6 +62,7 @@ async def create_folder(
     await workspace_auth.authorize(
         workspace_id=dto.workspace_id,
         user=current_user,
+        require_write=True,
     )
     return await service.create_folder(dto=dto, user=current_user)
 
@@ -190,6 +191,7 @@ async def update_folder(
     workspace = await workspace_auth.authorize(
         workspace_id=folder.workspace_id,
         user=current_user,
+        require_write=True,
     )
     # Re-parenting relocates the whole subtree; rename/recolor does not.
     is_move = (
@@ -218,6 +220,7 @@ async def delete_folder(
     workspace = await workspace_auth.authorize(
         workspace_id=folder.workspace_id,
         user=current_user,
+        require_write=True,
     )
     # Deleting cascades over the whole subtree (subfolders + media).
     await service.ensure_can_manage_folder(
@@ -241,6 +244,7 @@ async def move_items(
     workspace = await workspace_auth.authorize(
         workspace_id=dto.workspace_id,
         user=current_user,
+        require_write=True,
     )
     await service.ensure_can_move_items(dto, current_user, workspace)
     return await service.move_items(dto=dto, user=current_user)
@@ -259,5 +263,6 @@ async def copy_items(
     await workspace_auth.authorize(
         workspace_id=dto.workspace_id,
         user=current_user,
+        require_write=True,
     )
     return await service.copy_items(dto=dto, user=current_user)

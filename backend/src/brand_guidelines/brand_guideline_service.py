@@ -57,6 +57,7 @@ logger = logging.getLogger(__name__)
 
 # Gemini API has a 50 MiB limit for PDF files.
 GEMINI_PDF_LIMIT_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_SIZE_BYTES = 500 * 1024 * 1024  # 500 MB
 
 
 def _process_brand_guideline_in_background(
@@ -116,7 +117,12 @@ def _process_brand_guideline_in_background(
                         )
                         file_contents = gcs_service.download_bytes_from_gcs(
                             source_gcs_uri,
+                            max_bytes=MAX_UPLOAD_SIZE_BYTES,
                         )
+                        if not file_contents:
+                            raise ValueError(
+                                "Source PDF could not be downloaded or exceeded maximum size."
+                            )
 
                         # 1. Split if necessary and upload file(s) to GCS
                         gcs_uris = (
@@ -353,6 +359,7 @@ class BrandGuidelineService:
     ) -> GenerateUploadUrlResponseDto:
         """Generates a GCS v4 signed URL for a client-side upload."""
         # Authorize the user for the workspace before generating a URL
+        is_system_admin = UserRoleEnum.ADMIN in current_user.roles
         if request_dto.workspace_id:
             workspace = await self.workspace_repo.get_by_id(
                 request_dto.workspace_id
@@ -362,6 +369,16 @@ class BrandGuidelineService:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=f"Workspace with ID '{request_dto.workspace_id}' not found.",
                 )
+            if not (is_system_admin or current_user.id == workspace.owner_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the workspace owner or a system admin can upload brand guidelines.",
+                )
+        elif not is_system_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a system admin can upload global brand guidelines.",
+            )
 
         raw_filename = (request_dto.filename or "").replace("\\", "/")
         if (
@@ -453,6 +470,32 @@ class BrandGuidelineService:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid gcs_uri for brand guideline upload.",
+            )
+
+        # 1c. Verify uploaded GCS blob size does not exceed MAX_UPLOAD_SIZE_BYTES
+        try:
+            blob_name = gcs_uri.removeprefix(
+                f"gs://{self.gcs_service.bucket_name}/"
+            )
+            bucket = self.gcs_service.client.bucket(
+                self.gcs_service.bucket_name
+            )
+            blob = bucket.blob(blob_name)
+            await asyncio.to_thread(blob.reload)
+            blob_size = getattr(blob, "size", None)
+            if isinstance(blob_size, int) and blob_size > MAX_UPLOAD_SIZE_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail=(
+                        "Uploaded PDF exceeds maximum allowed size of "
+                        f"{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)}MB."
+                    ),
+                )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.debug(
+                "Could not pre-check GCS blob size for %s: %s", gcs_uri, exc
             )
 
         # 2. Check for and delete an existing guideline for the workspace

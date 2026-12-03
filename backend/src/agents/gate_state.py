@@ -88,12 +88,18 @@ GATE_STAGES: dict[str, str] = {
 # A whole message that is nothing but an approval. Anything more specific
 # ("looks good but brighten scene 2") is guidance, not an approval, and goes
 # through as "modify" so the gate agent acts on it instead of rendering.
-_APPROVAL_PATTERN = re.compile(
-    r"^(?:(?:ok(?:ay)?|yes|yep|yeah|sure|approved?|accept(?:ed)?|lgtm|"
+_MAX_APPROVAL_TEXT_LENGTH = 128
+
+_APPROVAL_TOKEN = (
+    r"(?:ok(?:ay)?|yes|yep|yeah|sure|approved?|accept(?:ed)?|lgtm|"
     r"looks?\s+good(?:\s+to\s+me)?|go\s+ahead|proceed|continue|next|"
     r"confirm(?:ed)?|perfect|great|good|fine|do\s+it|let'?s\s+go|ship\s+it|"
     r"all\s+good|i\s+approve|approve\s+it|accept\s+it|"
-    r"(?:go|move)\s+on)[\s,.!]*)+(?:please|thanks|thank\s+you)?[\s.!]*$",
+    r"(?:go|move)\s+on)"
+)
+_APPROVAL_PATTERN = re.compile(
+    rf"^{_APPROVAL_TOKEN}(?:[\s,.!]+{_APPROVAL_TOKEN})*"
+    r"(?:[\s,.!]+(?:please|thanks|thank\s+you))?[\s,.!]*\Z",
     re.IGNORECASE,
 )
 
@@ -242,7 +248,11 @@ def classify_free_text_decision(text: str) -> str:
     the user wants, the gate agent reads it from the guidance.
     """
     cleaned = (text or "").strip()
-    if cleaned and _APPROVAL_PATTERN.match(cleaned):
+    if (
+        cleaned
+        and len(cleaned) <= _MAX_APPROVAL_TEXT_LENGTH
+        and _APPROVAL_PATTERN.match(cleaned)
+    ):
         return "accept"
     return "modify"
 

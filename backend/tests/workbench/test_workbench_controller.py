@@ -24,12 +24,6 @@ from main import app
 from src.projects.project_repository import StoryboardRepository
 from src.workbench.dto.workbench_dto import TimelineResponse
 from src.galleries.dto.gallery_response_dto import MediaItemResponse
-from src.common.base_dto import (
-    GenerationModelEnum,
-    MimeTypeEnum,
-    AspectRatioEnum,
-)
-from src.galleries.dto.gallery_response_dto import MediaItemResponse
 from src.common.schema.media_item_model import (
     MimeTypeEnum,
     GenerationModelEnum,
@@ -37,12 +31,17 @@ from src.common.schema.media_item_model import (
     JobStatusEnum,
 )
 from src.workbench.workbench_service import WorkbenchService
+from src.workspaces.workspace_auth_guard import WorkspaceAuth
 
 
 @pytest.fixture(name="mock_workbench_service")
 def fixture_mock_workbench_service():
     """Provides a mocked WorkbenchService."""
-    return AsyncMock()
+    svc = AsyncMock()
+    svc.get_timeline.return_value = TimelineResponse(
+        timeline_id=1, storyboard_id=1, workspace_id="1", user_id=1, title="T"
+    )
+    return svc
 
 
 from fastapi.security import HTTPAuthorizationCredentials
@@ -62,15 +61,23 @@ def fixture_mock_storyboard_repo():
     return repo
 
 
+@pytest.fixture(name="mock_workspace_auth")
+def fixture_mock_workspace_auth():
+    auth = AsyncMock(spec=WorkspaceAuth)
+    auth.authorize.return_value = MagicMock(id=1, owner_id=1)
+    return auth
+
+
 @pytest.fixture(name="override_workbench_service", autouse=True)
 def fixture_override_workbench_service(
-    mock_workbench_service, mock_storyboard_repo
+    mock_workbench_service, mock_storyboard_repo, mock_workspace_auth
 ):
-    """Overrides the WorkbenchService, StoryboardRepository, and security dependencies."""
+    """Overrides the WorkbenchService, StoryboardRepository, WorkspaceAuth, and security dependencies."""
     app.dependency_overrides[WorkbenchService] = lambda: mock_workbench_service
     app.dependency_overrides[StoryboardRepository] = (
         lambda: mock_storyboard_repo
     )
+    app.dependency_overrides[WorkspaceAuth] = lambda: mock_workspace_auth
     app.dependency_overrides[security] = lambda: HTTPAuthorizationCredentials(
         scheme="Bearer", credentials="mock"
     )
@@ -79,6 +86,8 @@ def fixture_override_workbench_service(
         del app.dependency_overrides[WorkbenchService]
     if StoryboardRepository in app.dependency_overrides:
         del app.dependency_overrides[StoryboardRepository]
+    if WorkspaceAuth in app.dependency_overrides:
+        del app.dependency_overrides[WorkspaceAuth]
     if security in app.dependency_overrides:
         del app.dependency_overrides[security]
 
@@ -111,13 +120,13 @@ class TestWorkbenchController:
 
     def test_create_timeline(self, api_client, mock_workbench_service):
         mock_res = TimelineResponse(
-            timeline_id=1, storyboard_id=5, workspace_id="ws1", title="New"
+            timeline_id=1, storyboard_id=5, workspace_id="1", title="New"
         )
         mock_workbench_service.create_timeline.return_value = mock_res
 
         payload = {
             "storyboardId": 5,
-            "workspace_id": "ws1",
+            "workspace_id": "1",
             "title": "New",
             "video_clips": [],
             "audio_clips": [],
@@ -145,11 +154,11 @@ class TestWorkbenchController:
         from src.common.request_context import is_agent_request
 
         mock_workbench_service.create_timeline.return_value = TimelineResponse(
-            timeline_id=9, storyboard_id=5, workspace_id="ws1", title="Cut"
+            timeline_id=9, storyboard_id=5, workspace_id="1", title="Cut"
         )
         payload = {
             "storyboardId": 5,
-            "workspace_id": "ws1",
+            "workspace_id": "1",
             "title": "Cut",
             "video_clips": [],
             "audio_clips": [],
@@ -172,7 +181,7 @@ class TestWorkbenchController:
 
     def test_get_timeline_found(self, api_client, mock_workbench_service):
         mock_res = TimelineResponse(
-            timeline_id=2, workspace_id="ws1", title="Found"
+            timeline_id=2, workspace_id="1", user_id=1, title="Found"
         )
         mock_workbench_service.get_timeline.return_value = mock_res
 
@@ -189,7 +198,7 @@ class TestWorkbenchController:
 
     def test_list_timelines(self, api_client, mock_workbench_service):
         mock_res = [
-            TimelineResponse(timeline_id=3, workspace_id="ws1", title="T3")
+            TimelineResponse(timeline_id=3, workspace_id="1", title="T3")
         ]
         mock_workbench_service.list_timelines.return_value = mock_res
 
@@ -202,13 +211,13 @@ class TestWorkbenchController:
 
     def test_update_timeline_found(self, api_client, mock_workbench_service):
         mock_res = TimelineResponse(
-            timeline_id=4, storyboard_id=10, workspace_id="ws1", title="Updated"
+            timeline_id=4, storyboard_id=10, workspace_id="1", title="Updated"
         )
         mock_workbench_service.update_timeline.return_value = mock_res
 
         payload = {
             "storyboard_id": 10,
-            "workspace_id": "ws1",
+            "workspace_id": "1",
             "title": "Updated",
             "video_clips": [],
             "audio_clips": [],
@@ -228,7 +237,7 @@ class TestWorkbenchController:
         mock_workbench_service.update_timeline.return_value = None
 
         payload = {
-            "workspace_id": "ws1",
+            "workspace_id": "1",
             "title": "Updated",
             "video_clips": [],
             "audio_clips": [],

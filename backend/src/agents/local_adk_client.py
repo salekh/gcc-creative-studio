@@ -30,12 +30,28 @@ import json
 import logging
 import re
 from typing import Any, AsyncIterator
+from urllib.parse import quote
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
+_SAFE_PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._:@-]+\Z")
+
+
+def _validate_path_segment(value: str, label: str) -> str:
+    """Validates and URL-encodes a single ADK REST path segment."""
+    seg = str(value) if value is not None else ""
+    if (
+        not seg
+        or seg in (".", "..")
+        or "/" in seg
+        or "\\" in seg
+        or not _SAFE_PATH_SEGMENT_RE.match(seg)
+    ):
+        raise ValueError(f"Invalid {label}: {value!r}")
+    return quote(seg, safe="")
 
 
 class LocalAgentError(RuntimeError):
@@ -152,7 +168,16 @@ class LocalAdkAgentClient:
 
     @staticmethod
     def _sessions_path(app_name: str, user_id: str) -> str:
-        return f"/apps/{app_name}/users/{user_id}/sessions"
+        safe_app = _validate_path_segment(app_name, "app_name")
+        safe_user = _validate_path_segment(user_id, "user_id")
+        return f"/apps/{safe_app}/users/{safe_user}/sessions"
+
+    @classmethod
+    def _session_item_path(
+        cls, app_name: str, user_id: str, session_id: str
+    ) -> str:
+        safe_sid = _validate_path_segment(session_id, "session_id")
+        return f"{cls._sessions_path(app_name, user_id)}/{safe_sid}"
 
     def _unreachable(self, exc: Exception) -> LocalAgentError:
         return LocalAgentError(
@@ -217,7 +242,7 @@ class LocalAdkAgentClient:
         try:
             async with self._http() as http:
                 resp = await http.get(
-                    f"{self._sessions_path(app_name, user_id)}/{session_id}"
+                    self._session_item_path(app_name, user_id, session_id)
                 )
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
@@ -232,7 +257,7 @@ class LocalAdkAgentClient:
         try:
             async with self._http() as http:
                 resp = await http.delete(
-                    f"{self._sessions_path(app_name, user_id)}/{session_id}"
+                    self._session_item_path(app_name, user_id, session_id)
                 )
         except httpx.HTTPError as exc:
             raise self._unreachable(exc) from exc
@@ -251,7 +276,7 @@ class LocalAdkAgentClient:
         try:
             async with self._http() as http:
                 resp = await http.patch(
-                    f"{self._sessions_path(app_name, user_id)}/{session_id}",
+                    self._session_item_path(app_name, user_id, session_id),
                     json={"stateDelta": state_delta},
                 )
         except httpx.HTTPError as exc:

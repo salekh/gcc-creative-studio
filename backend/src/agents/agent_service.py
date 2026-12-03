@@ -440,47 +440,72 @@ class AgentService:
 
         s_events = s_events if isinstance(s_events, list) else []
 
+        try:
+            token_key = self._get_agent_config(appName).get(
+                "token_key", "user_auth_token"
+            )
+        except Exception:
+            token_key = "user_auth_token"
+
+        def _is_sensitive_key(key: Any) -> bool:
+            key_str = str(key)
+            key_lower = key_str.lower()
+            return (
+                key_str == token_key
+                or "auth_token" in key_lower
+                or key_lower in ("authorization", "x-user-authorization")
+            )
+
+        def _is_sensitive_value(val: Any) -> bool:
+            return isinstance(val, str) and (
+                val.startswith("Bearer ") or val.startswith("ya29" + ".")
+            )
+
+        def redact_recursive(obj: Any) -> Any:
+            if isinstance(obj, dict):
+                cleaned = {}
+                for k, v in obj.items():
+                    if _is_sensitive_key(k) or _is_sensitive_value(v):
+                        continue
+                    cleaned[k] = redact_recursive(v)
+                return cleaned
+            if isinstance(obj, list):
+                return [
+                    redact_recursive(item)
+                    for item in obj
+                    if not _is_sensitive_value(item)
+                ]
+            if isinstance(obj, str) and (
+                "Bearer " in obj or ("ya29" + ".") in obj
+            ):
+                return "[REDACTED]"
+            return obj
+
         mapped_events = []
         for e in s_events:
             if hasattr(e, "model_dump"):
                 try:
-                    mapped_events.append(sanitize_serializable(e.model_dump()))
+                    mapped_events.append(
+                        redact_recursive(sanitize_serializable(e.model_dump()))
+                    )
                 except Exception:
-                    mapped_events.append(str(e))
+                    mapped_events.append(redact_recursive(str(e)))
             elif hasattr(e, "to_dict"):
                 try:
-                    mapped_events.append(sanitize_serializable(e.to_dict()))
+                    mapped_events.append(
+                        redact_recursive(sanitize_serializable(e.to_dict()))
+                    )
                 except Exception:
-                    mapped_events.append(str(e))
+                    mapped_events.append(redact_recursive(str(e)))
             elif isinstance(e, dict):
-                mapped_events.append(sanitize_serializable(e))
+                mapped_events.append(redact_recursive(sanitize_serializable(e)))
             else:
-                mapped_events.append(str(e))
+                mapped_events.append(redact_recursive(str(e)))
 
         def redact_session_state(state_obj: Any) -> dict:
             if not isinstance(state_obj, dict):
                 return {}
-            try:
-                token_key = self._get_agent_config(appName).get(
-                    "token_key", "user_auth_token"
-                )
-            except Exception:
-                token_key = "user_auth_token"
-            cleaned = {}
-            for k, v in state_obj.items():
-                key_lower = str(k).lower()
-                if (
-                    k == token_key
-                    or "auth_token" in key_lower
-                    or key_lower in ("authorization", "x-user-authorization")
-                ):
-                    continue
-                if isinstance(v, str) and (
-                    v.startswith("Bearer ") or v.startswith("ya29" + ".")
-                ):
-                    continue
-                cleaned[k] = v
-            return cleaned
+            return redact_recursive(state_obj)
 
         if isinstance(session, dict):
             s_state = redact_session_state(
@@ -848,6 +873,54 @@ class AgentService:
             return storyboard
         return candidate
 
+    async def _authorize_session_access(
+        self,
+        session: Any,
+        current_user: UserModel,
+        user_id: str,
+        *,
+        require_write: bool = False,
+    ) -> dict:
+        """Authorizes a caller against a session's workspace or owning user_id."""
+        if isinstance(session, dict):
+            s_state = session.get("session_state") or session.get("state")
+            s_user = session.get("user_id") or session.get("userId")
+        else:
+            s_state = getattr(session, "session_state", None) or getattr(
+                session, "state", None
+            )
+            s_user = getattr(session, "user_id", None) or getattr(
+                session, "userId", None
+            )
+
+        state_dict = dict(s_state) if isinstance(s_state, dict) else {}
+        s_workspace_id = state_dict.get("workspace_id")
+        if s_workspace_id is not None:
+            if require_write:
+                await self.workspace_auth.authorize(
+                    workspace_id=int(s_workspace_id),
+                    user=current_user,
+                    require_write=True,
+                )
+            else:
+                await self.workspace_auth.authorize(
+                    workspace_id=int(s_workspace_id),
+                    user=current_user,
+                )
+        else:
+            roles = getattr(current_user, "roles", None) or ()
+            if UserRoleEnum.ADMIN not in roles:
+                if not (
+                    isinstance(s_user, (str, int))
+                    and not isinstance(s_user, bool)
+                    and str(s_user) == str(user_id)
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Not authorized to access this session.",
+                    )
+        return state_dict
+
     async def get_session_messages(
         self,
         current_user: UserModel,
@@ -871,20 +944,7 @@ class AgentService:
             if session is None:
                 raise HTTPException(status_code=404, detail="Session not found")
 
-            # Extract workspace_id from session state and authorize
-            s_state = getattr(session, "session_state", None)
-            if isinstance(session, dict):
-                s_state = session.get("session_state") or s_state
-
-            s_workspace_id = None
-            if isinstance(s_state, dict):
-                s_workspace_id = s_state.get("workspace_id")
-
-            if s_workspace_id is not None:
-                await self.workspace_auth.authorize(
-                    workspace_id=int(s_workspace_id),
-                    user=current_user,
-                )
+            await self._authorize_session_access(session, current_user, user_id)
 
             events_list = []
             try:
@@ -921,29 +981,23 @@ class AgentService:
                 await self.workspace_auth.authorize(
                     workspace_id=workspace_id,
                     user=current_user,
+                    require_write=True,
                 )
 
             agent_name = self._get_validated_agent_name(appName)
 
-            # Fetch session to extract workspace_id and authorize
+            # Fetch session to extract workspace_id/owner and authorize
             try:
                 session = await self._sessions_get(
                     agent_name, appName, user_id, session_id
                 )
                 if session:
-                    s_state = getattr(session, "session_state", None)
-                    if isinstance(session, dict):
-                        s_state = session.get("session_state") or s_state
-
-                    s_workspace_id = None
-                    if isinstance(s_state, dict):
-                        s_workspace_id = s_state.get("workspace_id")
-
-                    if s_workspace_id is not None:
-                        await self.workspace_auth.authorize(
-                            workspace_id=int(s_workspace_id),
-                            user=current_user,
-                        )
+                    await self._authorize_session_access(
+                        session,
+                        current_user,
+                        user_id,
+                        require_write=True,
+                    )
             except HTTPException:
                 raise
             except Exception as e_err:
@@ -998,27 +1052,18 @@ class AgentService:
         app_name: str,
         user_id: str,
         session_id: str,
+        *,
+        require_write: bool = False,
     ) -> dict:
-        """Fetches a session's state dict, authorising its workspace."""
+        """Fetches a session's state dict, authorising its workspace or owner."""
         session = await self._sessions_get(
             agent_name, app_name, user_id, session_id
         )
         if session is None:
             raise HTTPException(status_code=404, detail="Session not found")
-        if isinstance(session, dict):
-            s_state = session.get("session_state") or session.get("state")
-        else:
-            s_state = getattr(session, "session_state", None) or getattr(
-                session, "state", None
-            )
-        s_state = dict(s_state) if isinstance(s_state, dict) else {}
-        s_workspace_id = s_state.get("workspace_id")
-        if s_workspace_id is not None:
-            await self.workspace_auth.authorize(
-                workspace_id=int(s_workspace_id),
-                user=current_user,
-            )
-        return s_state
+        return await self._authorize_session_access(
+            session, current_user, user_id, require_write=require_write
+        )
 
     async def update_session_character(
         self,
@@ -1036,12 +1081,19 @@ class AgentService:
         try:
             app_name = payload.appName or APP_NAME
             await self.workspace_auth.authorize(
-                workspace_id=payload.workspaceId, user=current_user
+                workspace_id=payload.workspaceId,
+                user=current_user,
+                require_write=True,
             )
             self._ensure_session_idle(session_id)
             agent_name = self._get_validated_agent_name(app_name)
             state = await self._load_session_state(
-                current_user, agent_name, app_name, user_id, session_id
+                current_user,
+                agent_name,
+                app_name,
+                user_id,
+                session_id,
+                require_write=True,
             )
             asset_ref = (
                 {
@@ -1090,12 +1142,19 @@ class AgentService:
         """Drops the character: the campaign becomes a product-only ad."""
         try:
             await self.workspace_auth.authorize(
-                workspace_id=workspace_id, user=current_user
+                workspace_id=workspace_id,
+                user=current_user,
+                require_write=True,
             )
             self._ensure_session_idle(session_id)
             agent_name = self._get_validated_agent_name(app_name)
             state = await self._load_session_state(
-                current_user, agent_name, app_name, user_id, session_id
+                current_user,
+                agent_name,
+                app_name,
+                user_id,
+                session_id,
+                require_write=True,
             )
             delta = build_character_removal_delta(state)
             await self._append_state_delta(
@@ -1141,7 +1200,12 @@ class AgentService:
                 return {"status": "busy", "detail": AGENT_BUSY_DETAIL}
             agent_name = self._get_validated_agent_name(app_name)
             state = await self._load_session_state(
-                current_user, agent_name, app_name, user_id, session_id
+                current_user,
+                agent_name,
+                app_name,
+                user_id,
+                session_id,
+                require_write=True,
             )
             try:
                 result = build_storyboard_delta(

@@ -13,8 +13,47 @@
 # limitations under the License.
 
 from typing import Annotated, Any
-from pydantic import Field, AliasChoices
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from src.common.base_dto import BaseDto, GenerationModelEnum
+
+
+ALLOWED_GENERATE_CONTENT_CONFIG_KEYS: frozenset[str] = frozenset(
+    {
+        "temperature",
+        "top_p",
+        "top_k",
+        "max_output_tokens",
+        "candidate_count",
+        "stop_sequences",
+        "response_mime_type",
+        "response_schema",
+        "seed",
+        "presence_penalty",
+        "frequency_penalty",
+        "system_instruction",
+        "thinking_config",
+    }
+)
+
+
+class MultimodalConfigDto(BaseModel):
+    """Allowlisted Gemini generation config parameters (excludes http_options, tools, safety_settings)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    top_p: float | None = Field(default=None, ge=0.0, le=1.0)
+    top_k: float | None = Field(default=None, ge=1.0)
+    max_output_tokens: int | None = Field(default=None, ge=1, le=65536)
+    candidate_count: int | None = Field(default=None, ge=1, le=8)
+    stop_sequences: list[str] | None = None
+    response_mime_type: str | None = None
+    response_schema: dict[str, Any] | None = None
+    seed: int | None = None
+    presence_penalty: float | None = None
+    frequency_penalty: float | None = None
+    system_instruction: str | list[str] | None = None
+    thinking_config: dict[str, Any] | None = None
 
 
 class MultimodalGenerationRequestDto(BaseDto):
@@ -54,10 +93,10 @@ class MultimodalGenerationRequestDto(BaseDto):
         ),
     ]
     config: Annotated[
-        dict[str, Any] | None,
+        MultimodalConfigDto | None,
         Field(
             default=None,
-            description="Optional configuration parameters for the model.",
+            description="Optional allowlisted configuration parameters for the model.",
         ),
     ]
 

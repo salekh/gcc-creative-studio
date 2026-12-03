@@ -140,7 +140,13 @@ class TagsService:
 
         return await self.repo.delete(id)
 
-    async def bulk_assign(self, dto: BulkAssignTagsDto, user_id: int):
+    async def bulk_assign(
+        self,
+        dto: BulkAssignTagsDto,
+        user_id: int,
+        *,
+        is_admin_or_manager: bool = False,
+    ):
         """Bulk assigns tags to multiple items, replacing existing ones."""
         if dto.item_type not in ("media_item", "source_asset"):
             raise HTTPException(
@@ -150,13 +156,21 @@ class TagsService:
 
         requested_ids = set(dto.item_ids)
         if requested_ids:
-            valid_ids = await self.repo.get_workspace_item_ids(
-                list(requested_ids), dto.workspace_id, dto.item_type
-            )
+            if is_admin_or_manager:
+                valid_ids = await self.repo.get_workspace_item_ids(
+                    list(requested_ids), dto.workspace_id, dto.item_type
+                )
+            else:
+                valid_ids = await self.repo.get_workspace_item_ids(
+                    list(requested_ids),
+                    dto.workspace_id,
+                    dto.item_type,
+                    owner_user_id=user_id,
+                )
             if not requested_ids.issubset(valid_ids):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="One or more items do not belong to the specified workspace.",
+                    detail="One or more items do not belong to you in the specified workspace.",
                 )
 
         # Resolve tag names to IDs

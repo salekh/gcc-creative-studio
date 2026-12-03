@@ -230,7 +230,8 @@ def test_generate_videos_general_exception(client, mock_veo_service):
 
     response = client.post("/api/videos/generate-videos", json=payload)
     assert response.status_code == 500
-    assert "System crash" in response.json()["detail"]
+    assert "System crash" not in response.json()["detail"]
+    assert "internal server error" in response.json()["detail"].lower()
 
 
 def test_concatenate_videos_http_exception(client, mock_workspace_auth):
@@ -272,7 +273,8 @@ def test_concatenate_videos_general_exception(client, mock_veo_service):
 
     response = client.post("/api/videos/concatenate", json=payload)
     assert response.status_code == 500
-    assert "Database is down" in response.json()["detail"]
+    assert "Database is down" not in response.json()["detail"]
+    assert "internal server error" in response.json()["detail"].lower()
 
 
 def test_generate_videos_veo_3_1_lite_preview_success(

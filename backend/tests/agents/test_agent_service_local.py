@@ -267,7 +267,7 @@ async def test_delete_session_local(local_mode):
     )
     assert res == {"status": "success"}
     workspace_auth.authorize.assert_awaited_once_with(
-        workspace_id=10, user=user
+        workspace_id=10, user=user, require_write=True
     )
     local_client.delete_session.assert_awaited_once_with("ads_x", "999", "s1")
 

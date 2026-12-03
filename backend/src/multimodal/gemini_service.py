@@ -752,11 +752,26 @@ class GeminiService:
         # Append the text prompt
         contents.append(request.prompt)
 
+        from src.multimodal.dto.multimodal_generation_request_dto import (
+            ALLOWED_GENERATE_CONTENT_CONFIG_KEYS,
+        )
+
         config_args = {}
         if request.config:
-            config_args = {
-                "config": types.GenerateContentConfig(**request.config)
+            raw_cfg = (
+                request.config.model_dump(exclude_none=True)
+                if hasattr(request.config, "model_dump")
+                else dict(request.config)
+            )
+            safe_cfg = {
+                k: v
+                for k, v in raw_cfg.items()
+                if k in ALLOWED_GENERATE_CONTENT_CONFIG_KEYS
             }
+            if safe_cfg:
+                config_args = {
+                    "config": types.GenerateContentConfig(**safe_cfg)
+                }
 
         try:
             response = await self.client.aio.models.generate_content(

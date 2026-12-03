@@ -17,7 +17,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from src.auth.auth_guard import get_current_user
 from src.common.request_context import is_agent_request
-from src.users.user_model import UserModel
+from src.users.user_model import UserModel, UserRoleEnum
 from src.workspaces.workspace_auth_guard import WorkspaceAuth
 from src.agents.agent_service import AgentService
 from src.projects.project_service import ProjectService
@@ -89,8 +89,11 @@ async def list_storyboards(
         workspace_id=workspace_id,
         user=current_user,
     )
+    is_admin = UserRoleEnum.ADMIN in (current_user.roles or [])
     storyboards = await project_service.list_storyboards(
-        workspace_id, session_id
+        workspace_id,
+        session_id,
+        user_id=None if is_admin else current_user.id,
     )
     return storyboards
 

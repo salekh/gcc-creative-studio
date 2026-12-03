@@ -106,13 +106,16 @@ def fixture_mock_project_service():
 def fixture_mock_workspace_repo():
     repo = AsyncMock()
     from src.workspaces.schema.workspace_model import (
-        WorkspaceScopeEnum,
         WorkspaceModel,
+        WorkspaceRoleEnum,
+        WorkspaceScopeEnum,
     )
 
     repo.get_scope.return_value = WorkspaceScopeEnum.PUBLIC
+    repo.get_member_role.return_value = WorkspaceRoleEnum.EDITOR
     mock_workspace = MagicMock(spec=WorkspaceModel)
     mock_workspace.id = 1
+    mock_workspace.owner_id = 1
     mock_workspace.name = "Test Workspace"
     mock_workspace.scope = WorkspaceScopeEnum.PUBLIC
     repo.get_by_id.return_value = mock_workspace

@@ -198,12 +198,41 @@ async def upload_source_asset(
         else image_preservation_factor_camel
     )
 
-    contents = await file.read()
+    normalized_mime = (file.content_type or "").split(";")[0].strip().lower()
+    if normalized_mime not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Unsupported file type '{file.content_type}'. "
+                "Allowed types: PNG, JPEG, WebP, MP4, WAV, MP3, OGG, WebM."
+            ),
+        )
+
+    chunk_size = 1024 * 1024
+    chunks: list[bytes] = []
+    total_bytes = 0
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total_bytes += len(chunk)
+        if total_bytes > MAX_UPLOAD_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=(
+                    "File is too large. Maximum size is "
+                    f"{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)}MB."
+                ),
+            )
+        chunks.append(chunk)
+        if len(chunk) < chunk_size:
+            break
+    contents = b"".join(chunks)
     return await service.upload_asset(
         user=current_user,
         file_bytes=contents,
         filename=file.filename,
-        mime_type=file.content_type,
+        mime_type=normalized_mime,
         scope=scope,
         workspace_id=workspace_id,
         asset_type=asset_type,

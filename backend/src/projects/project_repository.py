@@ -34,9 +34,31 @@ class StoryboardRepository(BaseRepository[Storyboard, StoryboardResponse]):
     def __init__(self, db: AsyncSession = Depends(get_db)):
         super().__init__(model=Storyboard, schema=StoryboardResponse, db=db)
 
+    _CREATABLE_FIELDS: frozenset[str] = frozenset(
+        {
+            "user_id",
+            "workspace_id",
+            "session_id",
+            "template_name",
+            "bg_music_description",
+            "bg_music_asset_id",
+        }
+    )
+    _UPDATABLE_FIELDS: frozenset[str] = frozenset(
+        {
+            "session_id",
+            "template_name",
+            "bg_music_description",
+            "bg_music_asset_id",
+        }
+    )
+
     async def create(self, data: dict) -> StoryboardCreateResponse:
         """Overwrites create to use StoryboardCreateResponse and avoid lazy loading issues."""
-        db_item = self.model(**data)
+        filtered = {
+            k: v for k, v in data.items() if k in self._CREATABLE_FIELDS
+        }
+        db_item = self.model(**filtered)
         self.db.add(db_item)
         await self.db.commit()
         await self.db.refresh(db_item)
@@ -55,7 +77,7 @@ class StoryboardRepository(BaseRepository[Storyboard, StoryboardResponse]):
             return None
 
         for key, value in update_data.items():
-            if hasattr(db_item, key):
+            if key in self._UPDATABLE_FIELDS and hasattr(db_item, key):
                 setattr(db_item, key, value)
 
         if hasattr(db_item, "updated_at"):
@@ -123,9 +145,13 @@ class StoryboardRepository(BaseRepository[Storyboard, StoryboardResponse]):
         return self.schema.model_validate(item)
 
     async def find_by_workspace(
-        self, workspace_id: int, session_id: str | None = None
+        self,
+        workspace_id: int,
+        session_id: str | None = None,
+        *,
+        user_id: int | None = None,
     ) -> list[StoryboardResponse]:
-        """Finds storyboards for a given workspace, optionally filtered by session.
+        """Finds storyboards for a given workspace, optionally filtered by session and owner.
 
         Newest first: callers that take ``[0]`` as "the" storyboard of a
         session must get the live one, not whichever row the planner
@@ -142,6 +168,8 @@ class StoryboardRepository(BaseRepository[Storyboard, StoryboardResponse]):
         )
         if session_id:
             query = query.where(self.model.session_id == session_id)
+        if user_id is not None:
+            query = query.where(self.model.user_id == user_id)
         result = await self.db.execute(query)
         items = result.scalars().all()
         return [self.schema.model_validate(item) for item in items]

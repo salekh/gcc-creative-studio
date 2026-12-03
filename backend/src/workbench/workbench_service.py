@@ -293,12 +293,12 @@ class WorkbenchService:
         def _item_allowed(item: object, *, allow_system: bool = False) -> bool:
             if isinstance(getattr(item, "deleted_at", None), datetime.datetime):
                 return False
-            if workspace_id is None:
-                return True
             if allow_system and str(
                 getattr(item, "scope", "")
             ).lower().endswith("system"):
                 return True
+            if workspace_id is None:
+                return False
             item_ws = getattr(item, "workspace_id", None)
             return isinstance(item_ws, int) and item_ws == workspace_id
 
@@ -510,80 +510,84 @@ class WorkbenchService:
         if not timeline:
             return None
 
+        ws_id = await self._resolve_timeline_workspace_id(timeline)
+        if ws_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Timeline has no valid numeric workspace_id.",
+            )
+
+        def _clip_item_allowed(
+            item: object, *, allow_system: bool = False
+        ) -> bool:
+            if isinstance(getattr(item, "deleted_at", None), datetime.datetime):
+                return False
+            if allow_system and str(
+                getattr(item, "scope", "")
+            ).lower().endswith("system"):
+                return True
+            item_ws = getattr(item, "workspace_id", None)
+            return isinstance(item_ws, int) and item_ws == ws_id
+
         source_assets = []
         source_media_items = []
-
-        for clip in timeline.video_clips:
-            if clip.asset_ref:
-                ref = clip.asset_ref
-                if ref.type == "source_asset":
-                    source_assets.append(
-                        SourceAssetLink(
-                            asset_id=(
-                                int(ref.id) if str(ref.id).isdigit() else 0
-                            ),
-                            role=AssetRoleEnum.CONCATENATION_SOURCE,
-                        )
-                    )
-                elif ref.type == "media_item":
-                    source_media_items.append(
-                        SourceMediaItemLink(
-                            media_item_id=(
-                                int(ref.id) if str(ref.id).isdigit() else 0
-                            ),
-                            media_index=0,
-                            role=AssetRoleEnum.CONCATENATION_SOURCE,
-                        )
-                    )
-
-        for clip in timeline.audio_clips:
-            if clip.asset_ref:
-                ref = clip.asset_ref
-                if ref.type == "source_asset":
-                    source_assets.append(
-                        SourceAssetLink(
-                            asset_id=(
-                                int(ref.id) if str(ref.id).isdigit() else 0
-                            ),
-                            role=AssetRoleEnum.CONCATENATION_SOURCE,
-                        )
-                    )
-                elif ref.type == "media_item":
-                    source_media_items.append(
-                        SourceMediaItemLink(
-                            media_item_id=(
-                                int(ref.id) if str(ref.id).isdigit() else 0
-                            ),
-                            media_index=0,
-                            role=AssetRoleEnum.CONCATENATION_SOURCE,
-                        )
-                    )
-
-        # TODO: change this to a proper way of figuring the ratio
         timeline_aspect_ratio = AspectRatioEnum.RATIO_16_9
-        first_video_clip = next(
-            (clip for clip in timeline.video_clips if clip.asset_ref), None
-        )
-        if first_video_clip and first_video_clip.asset_ref:
-            ref = first_video_clip.asset_ref
-            item_id = int(ref.id) if str(ref.id).isdigit() else None
-            if item_id:
-                if ref.type == "media_item":
-                    media_item = await self.media_repo.get_by_id(item_id)
-                    if media_item and media_item.aspect_ratio:
-                        timeline_aspect_ratio = media_item.aspect_ratio
-                elif ref.type == "source_asset":
-                    source_asset = await self.source_asset_repo.get_by_id(
-                        item_id
-                    )
-                    if source_asset and source_asset.aspect_ratio:
-                        timeline_aspect_ratio = source_asset.aspect_ratio
+        aspect_ratio_resolved = False
 
-        ws_id = (
-            int(timeline.workspace_id)
-            if str(timeline.workspace_id).isdigit()
-            else 1
-        )
+        for is_video, clips in (
+            (True, timeline.video_clips),
+            (False, timeline.audio_clips),
+        ):
+            for clip in clips:
+                if not clip.asset_ref:
+                    continue
+                ref = clip.asset_ref
+                item_id = int(ref.id) if str(ref.id).isdigit() else None
+                if not item_id:
+                    continue
+                if ref.type == "source_asset":
+                    asset = await self.source_asset_repo.get_by_id(item_id)
+                    if not asset or not _clip_item_allowed(
+                        asset, allow_system=True
+                    ):
+                        raise HTTPException(
+                            status_code=403,
+                            detail="Timeline references an unauthorized source asset.",
+                        )
+                    source_assets.append(
+                        SourceAssetLink(
+                            asset_id=item_id,
+                            role=AssetRoleEnum.CONCATENATION_SOURCE,
+                        )
+                    )
+                    if (
+                        is_video
+                        and not aspect_ratio_resolved
+                        and getattr(asset, "aspect_ratio", None)
+                    ):
+                        timeline_aspect_ratio = asset.aspect_ratio
+                        aspect_ratio_resolved = True
+                elif ref.type == "media_item":
+                    media_item = await self.media_repo.get_by_id(item_id)
+                    if not media_item or not _clip_item_allowed(media_item):
+                        raise HTTPException(
+                            status_code=403,
+                            detail="Timeline references an unauthorized media item.",
+                        )
+                    source_media_items.append(
+                        SourceMediaItemLink(
+                            media_item_id=item_id,
+                            media_index=0,
+                            role=AssetRoleEnum.CONCATENATION_SOURCE,
+                        )
+                    )
+                    if (
+                        is_video
+                        and not aspect_ratio_resolved
+                        and getattr(media_item, "aspect_ratio", None)
+                    ):
+                        timeline_aspect_ratio = media_item.aspect_ratio
+                        aspect_ratio_resolved = True
 
         folder_id = await resolve_agent_output_folder_id(
             self.media_repo.db, ws_id, user

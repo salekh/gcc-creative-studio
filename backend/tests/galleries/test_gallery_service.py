@@ -661,6 +661,8 @@ async def test_get_media_by_id_with_both_source_references(service):
     )
 
     source_asset = MagicMock()
+    source_asset.workspace_id = 99
+    source_asset.deleted_at = None
     source_asset.gcs_uri = "gs://bucket/asset.jpg"
     source_asset.thumbnail_gcs_uri = "gs://bucket/thumb.jpg"
     source_asset.mime_type = "image/jpeg"
@@ -920,6 +922,7 @@ async def test_bulk_move_folder_success(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkMoveDto(
         target_workspace_id=88,
@@ -967,6 +970,7 @@ async def test_bulk_move_folder_same_workspace(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkMoveDto(
         target_workspace_id=88,
@@ -996,6 +1000,7 @@ async def test_bulk_move_folder_conflict_detection_409(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkMoveDto(
         target_workspace_id=88,
@@ -1034,6 +1039,7 @@ async def test_bulk_move_folder_merge_strategy(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkMoveDto(
         target_workspace_id=88,
@@ -1134,6 +1140,7 @@ async def test_bulk_copy_folder_success(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkCopyDto(
         target_workspace_id=88,
@@ -1182,6 +1189,7 @@ async def test_bulk_copy_folder_conflict_detection_409(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkCopyDto(
         target_workspace_id=88,
@@ -1220,6 +1228,7 @@ async def test_bulk_copy_folder_merge_strategy(service):
         id: int
         workspace_id: int
         name: str
+        user_id: int = 1
 
     bulk_dto = BulkCopyDto(
         target_workspace_id=88,

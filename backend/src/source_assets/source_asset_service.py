@@ -286,8 +286,9 @@ class SourceAssetService:
             return await self._create_asset_response(existing_asset)
 
         # 2. Handle file processing based on type (image vs. video vs. audio)
-        is_video: bool = bool(mime_type and "video" in mime_type)
-        is_audio: bool = bool(mime_type and "audio" in mime_type)
+        normalized_mime = (mime_type or "").split(";")[0].strip().lower()
+        is_video: bool = normalized_mime.startswith("video/")
+        is_audio: bool = normalized_mime.startswith("audio/")
         final_gcs_uri: str | None = None
         thumbnail_gcs_uri: str | None = None
         original_gcs_uri: str | None = None
@@ -639,8 +640,25 @@ class SourceAssetService:
 
     async def convert_to_png(self, file: UploadFile) -> bytes:
         """Converts an uploaded image file (including HEIC/HEIF) to PNG format in memory."""
+        max_convert_bytes = 50 * 1024 * 1024  # 50 MB
+        chunk_size = 1024 * 1024
         try:
-            contents = await file.read()
+            chunks: list[bytes] = []
+            total_bytes = 0
+            while True:
+                chunk = await file.read(chunk_size)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_convert_bytes:
+                    raise HTTPException(
+                        status.HTTP_413_CONTENT_TOO_LARGE,
+                        "File is too large for PNG conversion. Maximum size is 50MB.",
+                    )
+                chunks.append(chunk)
+                if len(chunk) < chunk_size:
+                    break
+            contents = b"".join(chunks)
             if not contents:
                 raise HTTPException(
                     status.HTTP_400_BAD_REQUEST,
@@ -844,6 +862,45 @@ class SourceAssetService:
         """Creates a source asset from a GCS URI.
         Downloads the file, validates it, and re-uploads it to the system bucket.
         """
+        if (
+            not isinstance(gcs_uri, str)
+            or not gcs_uri.startswith("gs://")
+            or ".." in gcs_uri
+            or "\\" in gcs_uri
+            or any(c in gcs_uri for c in ("\x00", "\n", "\r"))
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid GCS URI.",
+            )
+
+        is_admin = UserRoleEnum.ADMIN in (user.roles or [])
+        bucket_name = getattr(self.gcs_service, "bucket_name", "")
+        if not isinstance(bucket_name, str):
+            bucket_name = ""
+        path_no_scheme = gcs_uri.removeprefix("gs://")
+        if "/" not in path_no_scheme:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid GCS URI.",
+            )
+        uri_bucket, uri_object = path_no_scheme.split("/", 1)
+        if bucket_name and uri_bucket != bucket_name:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized to ingest objects from this GCS bucket.",
+            )
+        if not is_admin:
+            allowed_user_prefixes = (
+                f"source_assets/{user.id}/",
+                f"users/{user.id}/",
+            )
+            if not uri_object.startswith(allowed_user_prefixes):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Not authorized to ingest this GCS object.",
+                )
+
         # 1. Download bytes
         contents = await asyncio.to_thread(
             self.gcs_service.download_bytes_from_gcs,

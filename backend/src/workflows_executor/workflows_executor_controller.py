@@ -134,6 +134,9 @@ async def generate_audio(
 async def resolve_loop_items(
     request: ResolveLoopItemsRequest,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_repository: WorkflowRunRepository = Depends(),
     folder_repository: FolderRepository = Depends(),
     gallery_repository: UnifiedGalleryRepository = Depends(),
@@ -167,6 +170,9 @@ async def get_run_checkpoint(
         Query(max_length=KEY_MAX_LENGTH, pattern=OPTIONAL_KEY_PATTERN),
     ] = None,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_state_service: RunStateService = Depends(get_run_state_service),
 ):
     prior_outputs = await run_state_service.get_checkpoint(
@@ -183,6 +189,9 @@ async def finish_run(
     ],
     request: RunFinishedCallbackDto,
     current_user: UserModel = Depends(get_current_user),
+    _: None = Depends(
+        RoleChecker([UserRoleEnum.WORKFLOWS, UserRoleEnum.ADMIN])
+    ),
     run_state_service: RunStateService = Depends(get_run_state_service),
 ):
     run = await run_state_service.on_finished(

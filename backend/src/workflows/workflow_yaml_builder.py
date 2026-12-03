@@ -92,7 +92,7 @@ RESERVED_ARGS = frozenset(
     {"user_auth_header", "run_id", "prior_outputs", "fetch_checkpoint"}
 )
 # Step ids become YAML variable names (<step>_out / <step>_result).
-_STEP_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_STEP_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 _IDENTIFIER_RE = _STEP_ID_RE
 
 # GCP Workflows expressions.
@@ -525,8 +525,22 @@ def prior_outputs_args(
 # --- YAML generation -------------------------------------------------------
 
 
+def _escape_literal_expressions(value: Any) -> Any:
+    """Recursively escapes GCP Workflows ``${`` delimiters in literal values."""
+    if isinstance(value, str):
+        return value.replace("${", "$${")
+    if isinstance(value, Mapping):
+        return {
+            key: _escape_literal_expressions(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_escape_literal_expressions(item) for item in value]
+    return value
+
+
 def _field_access(variable: str, name: str) -> str:
-    if _IDENTIFIER_RE.match(name):
+    if isinstance(name, str) and _IDENTIFIER_RE.match(name):
         return f"${{{variable}.{name}}}"
     return f"${{{variable}[{json.dumps(name)}]}}"
 
@@ -541,7 +555,16 @@ def _resolve_value(value: Any, user_input_ids: frozenset[str]) -> Any:
     if reference is not None:
         ref_step, ref_output = reference
         if ref_step in user_input_ids:
+            if not isinstance(ref_output, str) or any(
+                c in ref_output for c in ("\n", "\r", "\x00")
+            ):
+                raise ValueError(f"Invalid user input name {ref_output!r}.")
+            if ref_output.strip() in RESERVED_ARGS:
+                raise ValueError(
+                    f"User input name is reserved: {ref_output.strip()}"
+                )
             return _field_access("args", ref_output)
+        _validate_step_id(ref_step)
         return _field_access(f"{ref_step}_out", ref_output)
     if isinstance(value, Mapping):
         return {
@@ -730,7 +753,7 @@ def _call_steps(
     ``current_step`` with that key for the failure callback.
     """
     step_id = step.step_id
-    settings_dump = _dump_model(step.settings)
+    settings_dump = _escape_literal_expressions(_dump_model(step.settings))
     if settings_dump.get("thinking_level") is None:
         settings_dump.pop("thinking_level", None)
     body: dict[str, Any] = {
@@ -845,7 +868,7 @@ def _loop_steps(
         "execution_id": "${exec_id}",
         "workspace_id": "${args.workspace_id}",
         "inputs": inputs,
-        "config": settings,
+        "config": _escape_literal_expressions(settings),
     }
     iteration_steps: list[dict[str, Any]] = [
         {
@@ -1004,7 +1027,11 @@ def build_workflow_definition(
     call_steps = graph.call_steps
     for step in call_steps:
         _validate_step_id(step.step_id)
-    reserved = sorted(_user_input_names(graph) & RESERVED_ARGS)
+    user_input_names = _user_input_names(graph)
+    for name in user_input_names:
+        if any(c in name for c in ("\n", "\r", "\x00")):
+            raise ValueError(f"Invalid user input name {name!r}.")
+    reserved = sorted({n.strip() for n in user_input_names} & RESERVED_ARGS)
     if reserved:
         raise ValueError(
             "User input names are reserved: " + ", ".join(reserved)

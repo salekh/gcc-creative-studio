@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import status as Status
 
@@ -22,6 +24,8 @@ from src.videos.dto.concatenate_videos_dto import ConcatenateVideosDto
 from src.videos.dto.create_veo_dto import CreateVeoDto
 from src.videos.veo_service import VeoService
 from src.workspaces.workspace_auth_guard import WorkspaceAuth
+
+logger = logging.getLogger(__name__)
 
 # Define role checkers for convenience
 user_only = Depends(
@@ -68,10 +72,11 @@ async def generate_videos(
             detail=str(value_error),
         )
     except Exception as e:
+        logger.exception("Error generating videos")
         raise HTTPException(
             status_code=Status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
-        )
+            detail="An internal server error occurred while generating videos.",
+        ) from e
 
 
 @router.post(
@@ -104,7 +109,8 @@ async def concatenate_videos(
     except HTTPException as http_exception:
         raise http_exception
     except Exception as e:
+        logger.exception("Error concatenating videos")
         raise HTTPException(
             status_code=Status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
-        )
+            detail="An internal server error occurred while concatenating videos.",
+        ) from e

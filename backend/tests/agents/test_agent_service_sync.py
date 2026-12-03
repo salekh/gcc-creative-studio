@@ -212,7 +212,7 @@ async def test_sync_happy_path_appends_delta(local_mode):
     assert res["frames_replaced"] == ["s-1"]
     assert res["released"] == ["s-1:video"]
     workspace_auth.authorize.assert_awaited_once_with(
-        workspace_id=10, user=user
+        workspace_id=10, user=user, require_write=True
     )
     local_client.update_session_state.assert_awaited_once()
     app, uid, sid, delta = local_client.update_session_state.await_args.args

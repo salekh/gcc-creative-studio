@@ -19,7 +19,16 @@ from src.users.user_model import UserModel, UserRoleEnum
 from src.workspaces.repository.workspace_repository import WorkspaceRepository
 from src.workspaces.schema.workspace_model import (
     WorkspaceModel,
+    WorkspaceRoleEnum,
     WorkspaceScopeEnum,
+)
+
+WRITE_WORKSPACE_ROLES: frozenset[WorkspaceRoleEnum] = frozenset(
+    {
+        WorkspaceRoleEnum.EDITOR,
+        WorkspaceRoleEnum.ADMIN,
+        WorkspaceRoleEnum.OWNER,
+    }
 )
 
 
@@ -33,8 +42,17 @@ class WorkspaceAuth:
         self,
         workspace_id: int,
         user: UserModel,
+        *,
+        require_write: bool = False,
+        required_roles: (
+            set[WorkspaceRoleEnum] | frozenset[WorkspaceRoleEnum] | None
+        ) = None,
     ) -> WorkspaceModel:
         """The core authorization logic. Checks if a user has rights to a workspace.
+
+        When ``require_write`` is True (or ``required_roles`` is provided), enforces
+        role-based write authorization so read-only ``VIEWER`` members cannot mutate
+        workspace resources.
 
         Raises HTTPException if unauthorized.
         Returns the WorkspaceModel if authorized.
@@ -52,7 +70,33 @@ class WorkspaceAuth:
         is_admin = UserRoleEnum.ADMIN in user.roles
         is_public = scope == WorkspaceScopeEnum.PUBLIC
 
-        if not (is_admin or is_public):
+        if is_admin:
+            return await self.workspace_repo.get_by_id(workspace_id)
+
+        if require_write or required_roles is not None:
+            allowed_roles = (
+                required_roles
+                if required_roles is not None
+                else WRITE_WORKSPACE_ROLES
+            )
+            workspace = await self.workspace_repo.get_by_id(workspace_id)
+            if (
+                workspace is not None
+                and getattr(workspace, "owner_id", None) == user.id
+            ):
+                return workspace
+
+            member_role = await self.workspace_repo.get_member_role(
+                workspace_id, user.id
+            )
+            if member_role is None or member_role not in allowed_roles:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You do not have write permission in this workspace.",
+                )
+            return workspace
+
+        if not is_public:
             is_member = await self.workspace_repo.is_member(
                 workspace_id, user.id
             )

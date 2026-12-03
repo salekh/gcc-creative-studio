@@ -14,9 +14,18 @@
 """API endpoints for audio generation."""
 
 
+import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from google.cloud import speech
 
 from src.audios.audio_service import AudioService
@@ -69,10 +78,11 @@ async def generate_audio(
     )
 
 
-@router.post("/transcribe")
-async def audio_chat(audio_file: UploadFile = File()):
+_MAX_TRANSCRIBE_BYTES = 50 * 1024 * 1024  # 50 MB
+
+
+def _transcribe_audio_sync(audio_content: bytes) -> str:
     client = speech.SpeechClient()
-    audio_content = await audio_file.read()
     audio = speech.RecognitionAudio(content=audio_content)
     config = speech.RecognitionConfig(
         language_code="en-US",
@@ -82,12 +92,30 @@ async def audio_chat(audio_file: UploadFile = File()):
         enable_word_confidence=True,
         enable_word_time_offsets=True,
     )
-
     operation = client.long_running_recognize(config=config, audio=audio)
-
     logger.info("Waiting for operation to complete...")
     response = operation.result(timeout=90)
     text = ""
     for result in response.results:
         text = result.alternatives[0].transcript
+    return text
+
+
+@router.post("/transcribe")
+async def audio_chat(audio_file: UploadFile = File()):
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await audio_file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > _MAX_TRANSCRIBE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Audio file exceeds maximum allowed size (50MB).",
+            )
+        chunks.append(chunk)
+    audio_content = b"".join(chunks)
+    text = await asyncio.to_thread(_transcribe_audio_sync, audio_content)
     return text, 200

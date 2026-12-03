@@ -76,11 +76,14 @@ class GcsService:
             )
             return None
 
-    def download_bytes_from_gcs(self, gcs_uri: str) -> bytes | None:
+    def download_bytes_from_gcs(
+        self, gcs_uri: str, *, max_bytes: int | None = None
+    ) -> bytes | None:
         """Downloads a blob from GCS and returns its content as bytes.
 
         Args:
             gcs_uri: The full GCS URI (e.g., "gs://bucket-name/path/to/blob").
+            max_bytes: Optional upper bound on blob size before downloading.
 
         Returns:
             The blob content as bytes, or None on failure.
@@ -111,6 +114,19 @@ class GcsService:
                 return None
             bucket = self.client.bucket(bucket_name)
             blob = bucket.blob(blob_name)
+            if max_bytes is not None:
+                blob.reload()
+                blob_size = getattr(blob, "size", None)
+                if isinstance(blob_size, int) and blob_size > max_bytes:
+                    logger.error(
+                        "Blocked oversized GCS download '%s' (%d bytes > %d limit)",
+                        gcs_uri,
+                        blob_size,
+                        max_bytes,
+                    )
+                    raise ValueError(
+                        f"GCS object exceeds maximum allowed size ({max_bytes} bytes)."
+                    )
             return blob.download_as_bytes()
         except exceptions.NotFound:
             logger.error("Blob '%s' not found.", gcs_uri)

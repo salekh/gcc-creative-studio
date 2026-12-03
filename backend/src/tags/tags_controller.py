@@ -153,8 +153,21 @@ async def bulk_assign_tags(
     workspace_auth: WorkspaceAuth = Depends(),
 ):
     """Bulk assigns tags to multiple items."""
-    await workspace_auth.authorize(
+    from src.workspaces.schema.workspace_model import WorkspaceScopeEnum
+
+    workspace = await workspace_auth.authorize(
         workspace_id=dto.workspace_id,
         user=current_user,
+        require_write=True,
     )
-    return await service.bulk_assign(dto, current_user.id)
+    is_admin = UserRoleEnum.ADMIN in (current_user.roles or [])
+    is_private_owner = (
+        workspace is not None
+        and getattr(workspace, "scope", None) == WorkspaceScopeEnum.PRIVATE
+        and getattr(workspace, "owner_id", None) == current_user.id
+    )
+    return await service.bulk_assign(
+        dto,
+        current_user.id,
+        is_admin_or_manager=is_admin or is_private_owner,
+    )

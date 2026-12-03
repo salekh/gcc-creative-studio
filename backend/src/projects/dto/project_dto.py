@@ -72,7 +72,7 @@ class CanvasDTO(BaseModel):
 
 
 class StoryboardCreate(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="allow")
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     workspace_id: int
     session_id: Optional[str] = None
@@ -82,7 +82,7 @@ class StoryboardCreate(BaseModel):
 
 
 class StoryboardUpdate(BaseModel):
-    model_config = ConfigDict(from_attributes=True, extra="allow")
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     template_name: Optional[str] = None
     bg_music_description: Optional[str] = None

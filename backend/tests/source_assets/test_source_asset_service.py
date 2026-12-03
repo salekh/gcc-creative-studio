@@ -435,14 +435,14 @@ async def test_create_from_gcs_uri_success(
     response = await service.create_from_gcs_uri(
         user=sample_user,
         workspace_id=1,
-        gcs_uri="gs://input/in.png",
+        gcs_uri="gs://bucket/source_assets/1/in.png",
     )
 
     assert response.id == 50
     mock_dependencies[
         "gcs_service"
     ].download_bytes_from_gcs.assert_called_once_with(
-        "gs://input/in.png",
+        "gs://bucket/source_assets/1/in.png",
     )
     mock_dependencies["gcs_service"].store_to_gcs.assert_called_once()
     mock_dependencies["repo"].create.assert_called_once()
@@ -488,14 +488,14 @@ async def test_create_from_gcs_uri_video(
         response = await service.create_from_gcs_uri(
             user=sample_user,
             workspace_id=1,
-            gcs_uri="gs://input/in.mp4",
+            gcs_uri="gs://bucket/source_assets/1/in.mp4",
         )
 
     assert response.id == 55
     mock_dependencies[
         "gcs_service"
     ].download_bytes_from_gcs.assert_called_once_with(
-        "gs://input/in.mp4",
+        "gs://bucket/source_assets/1/in.mp4",
     )
     assert mock_dependencies["gcs_service"].upload_file_to_gcs.call_count >= 1
     mock_dependencies["repo"].create.assert_called_once()

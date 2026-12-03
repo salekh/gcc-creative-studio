@@ -13,6 +13,7 @@
 # limitations under the License.
 """API endpoints for image generation."""
 
+import logging
 
 from fastapi import (
     APIRouter,
@@ -39,6 +40,8 @@ from src.source_assets.schema.source_asset_model import (
 )
 from src.users.user_model import UserModel, UserRoleEnum
 from src.workspaces.workspace_auth_guard import WorkspaceAuth
+
+logger = logging.getLogger(__name__)
 
 # Define role checkers for convenience
 user_only = Depends(
@@ -167,7 +170,9 @@ async def upload_upscale(
     if file:
         file_bytes = await file.read()
         filename = file.filename
-    await workspace_auth.authorize(workspace_id=workspace_id, user=current_user)
+    await workspace_auth.authorize(
+        workspace_id=workspace_id, user=current_user, require_write=True
+    )
 
     effective_enhance_input_image = (
         enhance_input_image
@@ -205,9 +210,38 @@ async def upload_upscale(
 @router.post("/upscale-image")
 async def upscale_image(
     image_request: UpscaleImagenDto,
+    current_user: UserModel = Depends(get_current_user),
     service: ImagenService = Depends(),
 ) -> ImageGenerationResult | None:
     try:
+        user_image = (image_request.user_image or "").strip()
+        if user_image.startswith("gs://"):
+            if (
+                ".." in user_image
+                or "\\" in user_image
+                or any(c in user_image for c in ("\x00", "\n", "\r"))
+            ):
+                raise HTTPException(
+                    status_code=Status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid GCS URI.",
+                )
+            is_admin = UserRoleEnum.ADMIN in (current_user.roles or [])
+            if not is_admin:
+                from src.config.config_service import config_service
+
+                allowed_bucket = getattr(config_service, "GENMEDIA_BUCKET", "")
+                expected_user_prefix = (
+                    f"gs://{allowed_bucket}/source_assets/{current_user.id}/"
+                    if allowed_bucket
+                    else ""
+                )
+                if not expected_user_prefix or not user_image.startswith(
+                    expected_user_prefix
+                ):
+                    raise HTTPException(
+                        status_code=Status.HTTP_403_FORBIDDEN,
+                        detail="Not authorized to upscale this GCS asset.",
+                    )
         return await service.upscale_image(request_dto=image_request)
     except HTTPException as http_exception:
         raise http_exception
@@ -217,7 +251,8 @@ async def upscale_image(
             detail=str(value_error),
         ) from value_error
     except Exception as e:
+        logger.exception("Error upscaling image")
         raise HTTPException(
             status_code=Status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
+            detail="An internal server error occurred while upscaling the image.",
         ) from e

@@ -101,16 +101,20 @@ async def test_enrich_timeline(service):
     )
 
     mock_media = MagicMock()
+    mock_media.workspace_id = 1
+    mock_media.deleted_at = None
     mock_media.gcs_uris = ["gs://b/m.mp4"]
     mock_media.thumbnail_uris = ["gs://b/m_thumb.png"]
     service.mock_media_repo.get_by_id.return_value = mock_media
 
     mock_source = MagicMock()
+    mock_source.workspace_id = 1
+    mock_source.deleted_at = None
     mock_source.gcs_uri = "gs://b/s.mp4"
     mock_source.thumbnail_gcs_uri = "gs://b/s_thumb.png"
     service.mock_source_asset_repo.get_by_id.return_value = mock_source
 
-    await service._enrich_timeline(timeline)
+    await service._enrich_timeline(timeline, workspace_id=1)
 
     assert timeline.video_clips[0].presigned_url == "http://presigned.url"
     assert timeline.video_clips[1].presigned_url == "http://presigned.url"

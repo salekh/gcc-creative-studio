@@ -123,9 +123,18 @@ class IamSignerCredentials(credentials.Signing):
                 "/", 1
             )
             allowed_bucket = getenv("GENMEDIA_BUCKET", "")
-            if allowed_bucket and bucket_name != allowed_bucket:
+            if not allowed_bucket:
+                try:
+                    from src.config.config_service import config_service
+
+                    allowed_bucket = (
+                        getattr(config_service, "GENMEDIA_BUCKET", "") or ""
+                    )
+                except Exception:
+                    allowed_bucket = ""
+            if not allowed_bucket or bucket_name != allowed_bucket:
                 logger.error(
-                    "Blocked cross-bucket presigned URL request for '%s'",
+                    "Blocked cross-bucket or unconfigured presigned URL request for '%s'",
                     bucket_name,
                 )
                 return ""

@@ -24,6 +24,7 @@ from src.workspaces.schema.workspace_model import (
     WorkspaceMember,
     WorkspaceMemberAssociation,
     WorkspaceModel,
+    WorkspaceRoleEnum,
     WorkspaceScopeEnum,
 )
 
@@ -147,6 +148,24 @@ class WorkspaceRepository(BaseRepository[Workspace, WorkspaceModel]):
             ),
         )
         return result.scalar()
+
+    async def get_member_role(
+        self, workspace_id: int, user_id: int
+    ) -> WorkspaceRoleEnum | None:
+        """Retrieves the workspace role of a user, or None if not a member."""
+        result = await self.db.execute(
+            select(WorkspaceMemberAssociation.role).where(
+                WorkspaceMemberAssociation.workspace_id == workspace_id,
+                WorkspaceMemberAssociation.user_id == user_id,
+            ),
+        )
+        role = result.scalar_one_or_none()
+        if role is None:
+            return None
+        try:
+            return WorkspaceRoleEnum(role)
+        except ValueError:
+            return None
 
     async def get_scope(self, workspace_id: int) -> str | None:
         """Retrieves the scope of a workspace."""

@@ -75,7 +75,7 @@ from src.source_assets.schema.source_asset_model import (
     SourceAssetModel,
 )
 from src.users.repository.user_repository import UserRepository
-from src.users.user_model import UserModel
+from src.users.user_model import UserModel, UserRoleEnum
 
 logger = logging.getLogger(__name__)
 
@@ -1882,6 +1882,41 @@ class ImagenService:
                 # but good to validate existence.
                 target_gcs_uri = media.gcs_uris[0] if media.gcs_uris else None
 
+            elif gcs_uri:
+                cleaned_uri = gcs_uri.strip()
+                if (
+                    not cleaned_uri.startswith("gs://")
+                    or ".." in cleaned_uri
+                    or "\\" in cleaned_uri
+                    or any(c in cleaned_uri for c in ("\x00", "\n", "\r"))
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Invalid GCS URI.",
+                    )
+                allowed_bucket = getattr(
+                    self.gcs_service, "bucket_name", None
+                ) or getattr(self.cfg, "GENMEDIA_BUCKET", "")
+                if not allowed_bucket or not cleaned_uri.startswith(
+                    f"gs://{allowed_bucket}/"
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Not authorized to access this GCS bucket.",
+                    )
+                is_admin = UserRoleEnum.ADMIN in (user.roles or [])
+                if not is_admin:
+                    expected_prefix = (
+                        f"gs://{allowed_bucket}/source_assets/{user.id}/"
+                    )
+                    if not cleaned_uri.startswith(expected_prefix):
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Not authorized to access this GCS asset.",
+                        )
+                gcs_uri = cleaned_uri
+                target_gcs_uri = cleaned_uri
+
         if target_gcs_uri and not file_bytes:
             # Download bytes for validation to ensure error feedback
             image_bytes = self.gcs_service.download_bytes_from_gcs(
@@ -1952,7 +1987,7 @@ class ImagenService:
             media_item_id=media_item_id,
             workspace_id=workspace_id,
             user=user,
-            gcs_uri=gcs_uri,
+            gcs_uri=None if file_bytes else gcs_uri,
             file_bytes=file_bytes,
             filename=filename,
             upscale_factor=upscale_factor,
@@ -2176,15 +2211,19 @@ class ImagenService:
             )
 
             if request_dto.user_image.startswith("gs://"):
-                allowed_bucket = getattr(self.gcs_service, "bucket_name", None)
+                allowed_bucket = getattr(
+                    self.gcs_service, "bucket_name", None
+                ) or getattr(self.cfg, "GENMEDIA_BUCKET", "")
                 if (
                     ".." in request_dto.user_image
                     or "\\" in request_dto.user_image
-                    or (
-                        allowed_bucket
-                        and not request_dto.user_image.startswith(
-                            f"gs://{allowed_bucket}/"
-                        )
+                    or any(
+                        c in request_dto.user_image
+                        for c in ("\x00", "\n", "\r")
+                    )
+                    or not allowed_bucket
+                    or not request_dto.user_image.startswith(
+                        f"gs://{allowed_bucket}/"
                     )
                 ):
                     raise ValueError(
